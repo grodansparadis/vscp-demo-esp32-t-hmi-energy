@@ -13,7 +13,7 @@ A [VSCP](https://www.vscp.org) energy display on the [LilyGO T-HMI](https://lily
 - Logs all readings to the SD card every minute, one CSV file a day
 - Choose the Wi-Fi network on the touch screen (scan, password keyboard), or set it in `menuconfig` or a `config.json` file on the SD card
 
-The full documentation is in [docs/](docs/README.md) (a [docsify](https://docsify.js.org) site: getting started, settings, the screens, the VSCP events, the SD card log, hardware, a box for the display, firmware and troubleshooting).
+The full documentation is at **https://grodansparadis.github.io/vscp-demo-esp32-t-hmi-energy/** (from [docs/](docs/README.md), a [docsify](https://docsify.js.org) site: getting started, settings, the screens, the VSCP events, the SD card log, hardware, a box for the display, firmware and troubleshooting).
 
 ## The readings
 
