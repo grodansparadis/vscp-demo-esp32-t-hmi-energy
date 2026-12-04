@@ -1,0 +1,9 @@
+# Copy to sdkconfig.defaults.local (not committed) and edit, then
+# delete sdkconfig (or run idf.py reconfigure) so the values are used.
+CONFIG_ENERGY_WIFI_SSID="ssid"
+CONFIG_ENERGY_WIFI_PASSWORD="password"
+# The VSCP demo server is the default broker
+#CONFIG_ENERGY_MQTT_URI="mqtt://mqtt.vscp.org:1883"
+#CONFIG_ENERGY_MQTT_USER="vscp"
+#CONFIG_ENERGY_MQTT_PASSWORD="secret"
+#CONFIG_ENERGY_MQTT_TOPIC="vscp/#"

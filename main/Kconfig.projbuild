@@ -1,0 +1,62 @@
+menu "VSCP Energy Display"
+
+    menu "Wi-Fi"
+        config ENERGY_WIFI_SSID
+            string "SSID"
+            default "ssid"
+
+        config ENERGY_WIFI_PASSWORD
+            string "Password"
+            default "password"
+    endmenu
+
+    menu "MQTT"
+        config ENERGY_MQTT_URI
+            string "Broker URI"
+            default "mqtt://mqtt.vscp.org:1883"
+            help
+                mqtt://host:port or mqtts://host:port. The default is the VSCP demo server.
+
+        config ENERGY_MQTT_USER
+            string "User"
+            default "vscp"
+
+        config ENERGY_MQTT_PASSWORD
+            string "Password"
+            default "secret"
+
+        config ENERGY_MQTT_TOPIC
+            string "Subscribe topic"
+            default "vscp/#"
+            help
+                Topic with VSCP JSON events. Events from other nodes are ignored.
+
+        config ENERGY_GUID
+            string "GUID of the energy meter driver"
+            default "25:00:00:00:00:00:00:00:00:00:00:00:08:0D"
+            help
+                The first 14 bytes of the GUID of the events from the energy-p1 driver.
+                The last byte of the GUID of an event is the reading (0-25).
+    endmenu
+
+    menu "Time and logging"
+        config ENERGY_SNTP_SERVER
+            string "SNTP server"
+            default "pool.ntp.org"
+
+        config ENERGY_TZ
+            string "Time zone (POSIX TZ)"
+            default "CET-1CEST,M3.5.0,M10.5.0/3"
+
+        config ENERGY_LOG_INTERVAL
+            int "Seconds between rows in the SD card log"
+            range 10 3600
+            default 60
+    endmenu
+
+    config ENERGY_SPLASH_TIME
+        int "Seconds the VSCP logo is shown at startup"
+        range 0 60
+        default 5
+
+endmenu

@@ -1,0 +1,12 @@
+{
+  "wifi_ssid": "ssid",
+  "wifi_password": "password",
+  "mqtt_uri": "mqtt://mqtt.vscp.org:1883",
+  "mqtt_user": "vscp",
+  "mqtt_password": "secret",
+  "mqtt_topic": "vscp/#",
+  "guid": "25:00:00:00:00:00:00:00:00:00:00:00:08:0D",
+  "timezone": "CET-1CEST,M3.5.0,M10.5.0/3",
+  "sntp_server": "pool.ntp.org",
+  "log_interval": 60
+}

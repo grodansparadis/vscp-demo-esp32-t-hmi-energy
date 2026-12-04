@@ -1,0 +1,15 @@
+# Changes in vscp-demo-esp32-t-hmi-energy
+
+Every change that goes into a release is listed here, newest release first.
+Add each change under **Unreleased** when it is made. When a release is
+tagged, rename **Unreleased** to the version and date, and start a new
+**Unreleased** section above it.
+
+## Unreleased
+
+- First version: energy display for the LilyGO T-HMI with the readings of the electricity meter on the VSCP demo server (Raspberry Pi 6, energy-p1 driver)
+- VSCP logo at startup for five seconds
+- Wi-Fi, SNTP and MQTT (VSCP JSON events, `vscp/#` on mqtt.vscp.org by default)
+- Touch screen: total, power, current and voltage of the three phases as gauges or graphs, all readings in a list, a page for each reading with a gauge and graphs of the last 10 minutes, hour, 24 hours or 7 days, and an info page with backlight and touch calibration
+- The readings are logged to the SD card every minute, one CSV file per day; `tools/plot_history.py` shows them on a computer
+- Settings in menuconfig, or in `config.json` on the SD card
