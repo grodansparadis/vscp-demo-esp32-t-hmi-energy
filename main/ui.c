@@ -25,6 +25,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <cJSON.h>
 #include <driver/gpio.h>
 #include <esp_app_desc.h>
 #include <esp_log.h>
@@ -602,6 +603,14 @@ brightness_cb(lv_event_t *e)
   int v            = lv_slider_get_value(slider);
   display_backlight(v);
   if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    // In config.json with the other settings, or in NVS without an SD card
+    cJSON *c = cJSON_CreateObject();
+    cJSON_AddNumberToObject(c, "brightness", v);
+    bool on_sd = config_write(c);
+    cJSON_Delete(c);
+    if (on_sd) {
+      return;
+    }
     nvs_handle_t nvs;
     if (nvs_open("ui", NVS_READWRITE, &nvs) == ESP_OK) {
       nvs_set_u8(nvs, "bright", (uint8_t) v);
@@ -614,6 +623,9 @@ brightness_cb(lv_event_t *e)
 int
 ui_saved_brightness(void)
 {
+  if (g_config.brightness > 0) {
+    return g_config.brightness; // From config.json
+  }
   uint8_t v = 80;
   nvs_handle_t nvs;
   if (nvs_open("ui", NVS_READONLY, &nvs) == ESP_OK) {
@@ -1136,6 +1148,23 @@ cal_show_point(void)
   lv_label_set_text_fmt(s_cal.text, "Touch the centre of the cross\nwith a stylus (%d of 3)", s_cal.point + 1);
 }
 
+// With an SD card the calibration goes in config.json too, which is read after NVS
+static void
+cal_save_to_sd(void)
+{
+  float cal[6];
+  touch_get_calibration(cal);
+  cJSON *c   = cJSON_CreateObject();
+  cJSON *arr = cJSON_AddArrayToObject(c, "touch_calibration");
+  for (int i = 0; i < 6; i++) {
+    // Rounded, so the file is readable: 6 decimals for the factors, 1 for the offsets
+    double v = (i % 3 == 2) ? round(cal[i] * 10) / 10 : round(cal[i] * 1000000) / 1000000;
+    cJSON_AddItemToArray(arr, cJSON_CreateNumber(v));
+  }
+  config_write(c);
+  cJSON_Delete(c);
+}
+
 static void
 cal_done(const char *msg)
 {
@@ -1157,9 +1186,12 @@ cal_timer_cb(lv_timer_t *t)
       s_cal.wait_release = false;
       s_cal.idle         = 0;
       if (s_cal.point == 3) {
-        bool ok = touch_calibrate(cal_points, s_cal.raw);
+        bool ok = touch_calibrate(cal_points, s_cal.raw); // Saved in NVS
         if (!ok) {
           touch_default_calibration();
+        }
+        else {
+          cal_save_to_sd();
         }
         cal_done(ok ? "Saved" : "Failed, default calibration is used");
       }
@@ -1749,6 +1781,7 @@ set_done(const char *text)
   }
   if (it->live) {
     energy_use_alarm_settings();
+    display_backlight(ui_saved_brightness());
   }
   else if (changed) {
     s_restart_needed = true;

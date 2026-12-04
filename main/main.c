@@ -68,11 +68,16 @@ app_main(void)
   // Settings (SD card config.json overrides menuconfig), logging, network
   bool sd = datalog_mount();
   config_load(sd);
+  if (g_config.has_touch_cal) {
+    touch_set_calibration(g_config.touch_cal);
+    ESP_LOGI(TAG, "Touch calibration from %s", CONFIG_FILE);
+  }
+  display_backlight(ui_saved_brightness());
   energy_use_alarm_settings();
   datalog_start();
   net_start();
 
-  int64_t splash_us = CONFIG_ENERGY_SPLASH_TIME * 1000000LL;
+  int64_t splash_us = g_config.splash_time * 1000000LL;
   while (esp_timer_get_time() - splash_start < splash_us) {
     vTaskDelay(pdMS_TO_TICKS(50));
   }

@@ -22,5 +22,7 @@
   "alarm_power_w": 0,
   "alarm_phase_power_w": 0,
   "alarm_phase_current_a": 0,
-  "alarm_hysteresis_pct": 5
+  "alarm_hysteresis_pct": 5,
+  "splash_time": 5,
+  "brightness": 80
 }

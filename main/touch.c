@@ -125,6 +125,18 @@ touch_default_calibration(void)
   memcpy(s_cal, s_default_cal, sizeof(s_cal));
 }
 
+void
+touch_get_calibration(float cal[6])
+{
+  memcpy(cal, s_cal, sizeof(s_cal));
+}
+
+void
+touch_set_calibration(const float cal[6])
+{
+  memcpy(s_cal, cal, sizeof(s_cal));
+}
+
 static void
 load_calibration(void)
 {

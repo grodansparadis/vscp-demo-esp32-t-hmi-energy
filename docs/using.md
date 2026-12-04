@@ -78,7 +78,7 @@ The alarm ends when the value has fallen the hysteresis (5 % by default) below t
 
 The time (set from the internet with SNTP), the Wi-Fi network, IP address and signal, the event source (by default the MQTT broker and topic) and whether it is connected, the number of VSCP events received and how many of them were from the meter, with the time of the last of each, and the SD card: free space, rows logged since the display was started and the file written to. Scroll down for:
 
-- **Brightness**: the backlight. It is saved and used at the next start
+- **Brightness**: the backlight. It is saved (in `config.json` on the SD card, or in the board) and used at the next start
 - **Wi-Fi setup**: choose the Wi-Fi network, see below
 - **Settings**: alarm levels, event source, meter GUID, time zone, log interval, saved in `config.json` on the SD card (see [settings](settings.md#on-the-display))
 - **Calibrate touch**: see below
@@ -118,4 +118,4 @@ The reed switch is on the back of the board, at the bottom edge near the USB-C c
 
 The touch screen is resistive and works best with a stylus or a finger nail. Until it has been calibrated a default from the LilyGO examples is used, which may be a few pixels off.
 
-To calibrate, touch **Calibrate touch** on the info page, or hold BOOT while the VSCP logo is shown. Touch the centre of the red cross, hold until the text says *Release*, and do the same for the next two crosses. The calibration is saved and the main screen is shown. If the screen is not touched for 30 seconds the calibration is not changed.
+To calibrate, touch **Calibrate touch** on the info page, or hold BOOT while the VSCP logo is shown. Touch the centre of the red cross, hold until the text says *Release*, and do the same for the next two crosses. The calibration is saved in the board, and in `config.json` if there is an SD card (`touch_calibration`), and the main screen is shown. If the screen is not touched for 30 seconds the calibration is not changed.

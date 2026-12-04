@@ -237,6 +237,31 @@ apply_json(const cJSON *root)
   if (g_config.alarm_hysteresis > 50) {
     g_config.alarm_hysteresis = 50;
   }
+
+  const cJSON *splash = cJSON_GetObjectItemCaseSensitive(root, "splash_time");
+  if (cJSON_IsNumber(splash) && splash->valueint >= 0 && splash->valueint <= 60) {
+    g_config.splash_time = splash->valueint;
+  }
+  const cJSON *bright = cJSON_GetObjectItemCaseSensitive(root, "brightness");
+  if (cJSON_IsNumber(bright) && bright->valueint >= 10 && bright->valueint <= 100) {
+    g_config.brightness = bright->valueint;
+  }
+  const cJSON *cal = cJSON_GetObjectItemCaseSensitive(root, "touch_calibration");
+  if (cJSON_IsArray(cal) && cJSON_GetArraySize(cal) == 6) {
+    float tmp[6];
+    int n = 0;
+    const cJSON *v;
+    cJSON_ArrayForEach(v, cal)
+    {
+      if (cJSON_IsNumber(v)) {
+        tmp[n++] = (float) v->valuedouble;
+      }
+    }
+    if (n == 6) {
+      memcpy(g_config.touch_cal, tmp, sizeof(tmp));
+      g_config.has_touch_cal = true;
+    }
+  }
 }
 
 static bool
@@ -288,6 +313,8 @@ const config_item_t config_items[] = {
   { "Time and log", "timezone",              "Time zone",            "",  CFG_STRING,   1, 63,     false },
   { NULL,           "sntp_server",           "SNTP server",          "",  CFG_STRING,   1, 63,     false },
   { NULL,           "log_interval",          "Log interval",         "s", CFG_INT,      10, 3600,  false },
+  { "Display",      "brightness",            "Brightness",           "%", CFG_INT,      10, 100,   true  },
+  { NULL,           "splash_time",           "Logo at startup",      "s", CFG_INT,      0, 60,     false },
 };
 // clang-format on
 const int config_item_count = sizeof(config_items) / sizeof(config_items[0]);
@@ -329,6 +356,8 @@ config_item_text(const config_item_t *item, char *buf, size_t size)
       { "timezone", g_config.tz, NULL, NULL },
       { "sntp_server", g_config.sntp_server, NULL, NULL },
       { "log_interval", NULL, NULL, &g_config.log_interval },
+      { "brightness", NULL, NULL, &g_config.brightness },
+      { "splash_time", NULL, NULL, &g_config.splash_time },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
       if (strcmp(map[i].key, item->key)) {
@@ -448,6 +477,16 @@ write_file(cJSON *changes)
 }
 
 bool
+config_write(cJSON *changes)
+{
+  bool ok = write_file(changes);
+  if (ok) {
+    apply_json(changes);
+  }
+  return ok;
+}
+
+bool
 config_can_save(void)
 {
   return s_sd_mounted;
@@ -531,6 +570,7 @@ config_load(bool sd_mounted)
   g_config.alarm_phase_power   = CONFIG_ENERGY_ALARM_PHASE_POWER;
   g_config.alarm_phase_current = CONFIG_ENERGY_ALARM_PHASE_CURRENT;
   g_config.alarm_hysteresis    = CONFIG_ENERGY_ALARM_HYSTERESIS;
+  g_config.splash_time         = CONFIG_ENERGY_SPLASH_TIME;
 
   if (sd_mounted && read_file()) {
     g_config.from_sd = true;

@@ -7,7 +7,7 @@ The settings are built into the firmware (from `menuconfig`), and can be changed
 | `config.json` on the SD card | The **Settings** screen and **Wi-Fi setup** on the display, or any text editor | built in |
 | Built in | `menuconfig` or `sdkconfig.defaults.local`, then build and flash | |
 
-Only a Wi-Fi network chosen on the display without an SD card is saved in the board (NVS) instead, and then wins over both. The backlight and the touch calibration belong to the board and are always saved in it.
+Every setting can be in `config.json`, also the brightness and the touch calibration, which are set on the display. Without an SD card, the Wi-Fi network and the brightness set on the display are saved in the board (NVS) instead; the touch calibration is always saved in the board too. The Wi-Fi network saved in the board wins over `config.json`; the brightness and calibration in `config.json` win over the ones in the board.
 
 ## Wi-Fi network
 
@@ -47,7 +47,9 @@ If no network is set at all, Wi-Fi setup is shown when the logo has been shown, 
 | Alarm level, active power out of each phase, W | `CONFIG_ENERGY_ALARM_PHASE_POWER` | `alarm_phase_power_w` | 0 (off) |
 | Alarm level, current of each phase, A | `CONFIG_ENERGY_ALARM_PHASE_CURRENT` | `alarm_phase_current_a` | 0 (off) |
 | Alarm hysteresis, percent of the level | `CONFIG_ENERGY_ALARM_HYSTERESIS` | `alarm_hysteresis_pct` | 5 (0-50) |
-| Seconds the logo is shown | `CONFIG_ENERGY_SPLASH_TIME` | | 5 |
+| Seconds the logo is shown | `CONFIG_ENERGY_SPLASH_TIME` | `splash_time` | 5 (0-60) |
+| Brightness of the backlight, % | | `brightness` | 80 (10-100), set with the slider on the info page |
+| Touch calibration | | `touch_calibration` | from the LilyGO examples, set with **Calibrate touch** |
 
 The default broker, user and password are those of the public [VSCP demo server](https://github.com/grodansparadis/vscp/wiki/VSCP-Demo-server).
 
@@ -119,13 +121,13 @@ CONFIG_ENERGY_TZ="GMT0BST,M3.5.0/1,M10.5.0"
 
 ![Settings](images/settings_list.png) ![A number](images/settings_number.png) ![Event source](images/settings_source.png)
 
-Info page, **Settings**. The list shows the settings with their values now: the alarm levels, the event source and its settings, the meter's GUID, the time zone, the SNTP server and the log interval. Touch one to change it:
+Info page, **Settings**. The list shows the settings with their values now: the alarm levels, the event source and its settings, the meter's GUID, the time zone, the SNTP server, the log interval, the brightness and how long the logo is shown. Touch one to change it:
 
 - Numbers and text are typed with the keyboard and saved with ✓. A value that is not valid is not saved, and the reason is shown (for example *Must be 0 to 1000*)
 - The event source is chosen in a list
 - Passwords are hidden; the eye button shows them
 
-The change is written to `config.json` on the SD card at once (the file is made if there is none; the other keys in it are kept). The alarm levels are used at once. The other settings are used after a restart: **Restart to use all changes** and a **Restart** button are shown. Without an SD card the settings can't be changed here.
+The change is written to `config.json` on the SD card at once (the file is made if there is none; the other keys in it are kept). The alarm levels and the brightness are used at once. The other settings are used after a restart: **Restart to use all changes** and a **Restart** button are shown. Without an SD card the settings can't be changed here.
 
 The encryption keys (`frame_key`, `frame_hmac_key`, `ws_key`) are not on the screen; set them in `config.json` on a computer. The Wi-Fi network is set with **Wi-Fi setup**.
 
@@ -174,4 +176,4 @@ The file is read at startup. It is written by the **Settings** screen and **Wi-F
 | US Eastern | `EST5EDT,M3.2.0,M11.1.0` |
 | UTC | `UTC0` |
 
-**Backlight and touch calibration** are set on the display and saved in the flash (NVS). They are kept when new firmware is flashed, unless the flash is erased.
+**Backlight and touch calibration** are set on the display: the slider and **Calibrate touch** on the info page. With an SD card they are written to `config.json`; without one they are saved in the board (NVS). The calibration is always saved in the board as well, so it is kept without the card. `touch_calibration` is six numbers, `[a, b, c, d, e, f]`: the screen position is x = a·rx + b·ry + c and y = d·rx + e·ry + f, from the raw touch values rx and ry (0-4095). A calibration is for one board: when the SD card is moved to another display, calibrate that one again (or remove `touch_calibration` from the file).

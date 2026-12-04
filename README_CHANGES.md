@@ -7,6 +7,11 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## 1.3.0 - 2026-12-04
+
+- Every setting can be in `config.json`: new keys `splash_time`, `brightness` and `touch_calibration`. With an SD card the brightness slider and the touch calibration are written to `config.json` (the calibration is still saved in the board too, for use without a card)
+- The Settings screen also sets the brightness and how long the logo is shown
+
 ## 1.2.0 - 2026-12-04
 
 - A Settings screen (Info page): alarm levels, event source and its settings, meter GUID, time zone, SNTP server and log interval, checked and written to `config.json` on the SD card, so all settings are in one file. Alarm levels are used at once, the others after a restart (a Restart button is shown)

@@ -74,7 +74,7 @@ The settings are in `idf.py menuconfig` under **VSCP Energy Display**:
 | Time zone ([POSIX TZ](https://www.gnu.org/software/libc/manual/html_node/TZ-Variable.html)) | `CET-1CEST,M3.5.0,M10.5.0/3` (Central Europe) |
 | Seconds between log rows | 60 |
 | Alarm levels: total power, phase power, phase current | Off (hysteresis 5 %). A value over its level is highlighted and a red frame blinks, see [alarms](docs/using.md#alarms) |
-| Seconds the logo is shown | 5 |
+| Seconds the logo is shown | 5 (`splash_time`) |
 
 Local settings go in `sdkconfig.defaults.local`, which is not committed, so the Wi-Fi password stays on your computer. Delete `sdkconfig` (or run `idf.py reconfigure`) after changing it.
 
@@ -91,7 +91,7 @@ The settings can also be changed without building: put a `config.json` file in t
 }
 ```
 
-The other keys are `source`, `mqtt_user`, `mqtt_password`, `mqtt_topic`, `multicast_group`, `multicast_port`, `udp_port`, `frame_key`, `frame_hmac_key`, `ws_uri`, `ws_user`, `ws_password`, `ws_key`, `guid`, `sntp_server`, `log_interval`, `alarm_power_w`, `alarm_phase_power_w`, `alarm_phase_current_a` and `alarm_hysteresis_pct`. For multicast, UDP and the websockets see [event source](docs/settings.md#event-source).
+The other keys are `source`, `mqtt_user`, `mqtt_password`, `mqtt_topic`, `multicast_group`, `multicast_port`, `udp_port`, `frame_key`, `frame_hmac_key`, `ws_uri`, `ws_user`, `ws_password`, `ws_key`, `guid`, `sntp_server`, `log_interval`, `alarm_power_w`, `alarm_phase_power_w`, `alarm_phase_current_a`, `alarm_hysteresis_pct`, `splash_time`, `brightness` and `touch_calibration`: every setting can be in the file. The brightness and the touch calibration are written to it when they are set on the display. For multicast, UDP and the websockets see [event source](docs/settings.md#event-source).
 
 ## The log on the SD card
 
@@ -128,7 +128,7 @@ python3 tools/plot_history.py /media/$USER/SDCARD/energy -r 20 -r 21 -r 22 --out
 
 ### Touch calibration
 
-A default calibration (from the LilyGO examples) is used until the screen has been calibrated. To calibrate, press **Calibrate touch** on the info page, or hold the BOOT button while the logo is shown, and touch the centre of the three crosses with a stylus. The calibration is saved in NVS. If nothing is touched for 30 s the calibration is not changed.
+A default calibration (from the LilyGO examples) is used until the screen has been calibrated. To calibrate, press **Calibrate touch** on the info page, or hold the BOOT button while the logo is shown, and touch the centre of the three crosses with a stylus. The calibration is saved in NVS, and in `config.json` when there is an SD card. If nothing is touched for 30 s the calibration is not changed.
 
 ## Files
 

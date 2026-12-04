@@ -50,3 +50,13 @@ bool touch_calibrate(const int screen[6], const int raw[6]);
  * @brief Go back to the default calibration (not saved)
  */
 void touch_default_calibration(void);
+
+/**
+ * @brief The calibration in use: x = c[0]*rx + c[1]*ry + c[2], y = c[3]*rx + c[4]*ry + c[5]
+ */
+void touch_get_calibration(float cal[6]);
+
+/**
+ * @brief Use a calibration (from config.json). It is not saved.
+ */
+void touch_set_calibration(const float cal[6]);

@@ -49,6 +49,10 @@ typedef struct {
   float alarm_phase_power;   // Active power out of each phase L1-L3, W. 0 = no alarm
   float alarm_phase_current; // Current of each phase L1-L3, A. 0 = no alarm
   float alarm_hysteresis;    // Percent of the level a value must fall below it to end the alarm
+  int splash_time;           // Seconds the logo is shown at startup
+  int brightness;            // Backlight 10-100 %, 0 = not in config.json (NVS or default is used)
+  float touch_cal[6];        // Touch calibration from config.json
+  bool has_touch_cal;        // touch_cal is set
   bool from_sd;     // Settings were read from CONFIG_FILE
   bool wifi_saved;  // Wi-Fi network chosen on the screen (saved in NVS)
 } app_config_t;
@@ -120,6 +124,13 @@ const char *config_item_check(const config_item_t *item, const char *text);
  * @brief True if settings can be saved (the SD card is there)
  */
 bool config_can_save(void);
+
+/**
+ * @brief Use the keys in a JSON object and write them to config.json on the SD card
+ * @return false if there is no SD card or the file could not be written
+ */
+struct cJSON;
+bool config_write(struct cJSON *changes);
 
 /**
  * @brief Use a value for a setting and save it in config.json on the SD card
