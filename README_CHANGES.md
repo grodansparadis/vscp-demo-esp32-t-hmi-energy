@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-04
+
 - First version: energy display for the LilyGO T-HMI with the readings of the electricity meter on the VSCP demo server (Raspberry Pi 6, energy-p1 driver)
 - VSCP logo at startup for five seconds
 - Wi-Fi, SNTP and MQTT (VSCP JSON events, `vscp/#` on mqtt.vscp.org by default)
@@ -15,7 +17,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 - Settings in menuconfig, or in `config.json` on the SD card
 - MQTT over TLS (`mqtts://`) checks the broker with the ESP-IDF certificate bundle
 - The mode buttons on a reading's page always show the mode that is shown
-- Documentation in `docs/` (docsify)
+- Documentation in `docs/` (docsify), published at https://grodansparadis.github.io/vscp-demo-esp32-t-hmi-energy/
 - The BOOT button selects the next tab and starts the touch calibration; IO21 is a reed switch (a magnet), not a button, and selects the previous tab
 - A 3D printable box in `enclosure/` (FreeCAD script, STL, STEP)
 - Wi-Fi setup on the touch screen: scan, choose a network, password keyboard, hidden networks. The network is saved in NVS when the connection works (otherwise the earlier network is used again) and overrides `config.json` and menuconfig until it is forgotten. Shown at startup when no network is set

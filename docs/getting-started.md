@@ -2,6 +2,16 @@
 
 You need a LilyGO T-HMI, a USB-C cable, Wi-Fi with internet access and, if the readings are to be logged, a micro SD card formatted with FAT32.
 
+## Flash a release without building
+
+Each [release](https://github.com/grodansparadis/vscp-demo-esp32-t-hmi-energy/releases) has the firmware as one file, `vscp-t-hmi-energy-<version>.bin`, with no Wi-Fi network in it. Flash it with [esptool](https://docs.espressif.com/projects/esptool/) (`pip install esptool`):
+
+```bash
+esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 vscp-t-hmi-energy-v1.0.0.bin
+```
+
+Wi-Fi setup is shown after the logo: choose your network and type the password (see [Wi-Fi setup](using.md#wi-fi-setup)). Then go on with [first start](#first-start). To build the firmware yourself, read on.
+
 ## Install ESP-IDF
 
 The firmware is built with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/) 6.0 or later. Follow Espressif's guide for your system, then open a terminal where ESP-IDF is set up (`. $IDF_PATH/export.sh`). LVGL, the LVGL port, the MQTT client and cJSON are downloaded from the ESP component registry the first time the project is built.

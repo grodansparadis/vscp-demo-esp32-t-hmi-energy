@@ -8,8 +8,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        idf: ["v6.0", "v6.1", "v6.2"]
+        # Docker image tags of espressif/idf
+        idf: ["v6.0", "v6.1", "release-v6.2"]
     steps:
       - uses: actions/checkout@v5
       - name: Build
