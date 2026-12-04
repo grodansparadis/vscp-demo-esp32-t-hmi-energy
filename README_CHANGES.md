@@ -13,3 +13,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 - Touch screen: total, power, current and voltage of the three phases as gauges or graphs, all readings in a list, a page for each reading with a gauge and graphs of the last 10 minutes, hour, 24 hours or 7 days, and an info page with backlight and touch calibration
 - The readings are logged to the SD card every minute, one CSV file per day; `tools/plot_history.py` shows them on a computer
 - Settings in menuconfig, or in `config.json` on the SD card
+- MQTT over TLS (`mqtts://`) checks the broker with the ESP-IDF certificate bundle
+- The mode buttons on a reading's page always show the mode that is shown
+- Documentation in `docs/` (docsify)
+- The BOOT button selects the next tab and starts the touch calibration; IO21 is a reed switch (a magnet), not a button, and selects the previous tab
+- A 3D printable box in `enclosure/` (FreeCAD script, STL, STEP)

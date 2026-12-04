@@ -16,9 +16,9 @@
 #define BOARD_PWR_ON_PIN  14 // Keeps the board on when it runs on battery. High = on
 #define BOARD_BAT_ADC_PIN 5
 
-// Buttons (low when pressed)
-#define BOARD_BUTTON1_PIN 0  // BOOT
-#define BOARD_BUTTON2_PIN 21
+// Inputs, low when active
+#define BOARD_BOOT_PIN 0  // BOOT button (held at reset: download mode)
+#define BOARD_REED_PIN 21 // Reed switch, closed by a magnet
 
 // LCD, ST7789 on an 8-bit Intel 8080 bus
 #define BOARD_LCD_D0_PIN  48

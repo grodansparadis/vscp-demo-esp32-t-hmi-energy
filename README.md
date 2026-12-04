@@ -13,6 +13,8 @@ A [VSCP](https://www.vscp.org) energy display on the [LilyGO T-HMI](https://lily
 - Logs all readings to the SD card every minute, one CSV file a day
 - Settings in `menuconfig`, or in a `config.json` file on the SD card
 
+The full documentation is in [docs/](docs/README.md) (a [docsify](https://docsify.js.org) site: getting started, settings, the screens, the VSCP events, the SD card log, hardware, a box for the display, firmware and troubleshooting).
+
 ## The readings
 
 The electricity meter in the demo house is read from its P1/HAN port by the [energy-p1 driver](https://github.com/grodansparadis/vscpl2drv-energy-p1) on Raspberry Pi 6, which publishes a [CLASS2.MEASUREMENT_STR](https://grodansparadis.github.io/vscp-doc-spec/#/./class2.measurement_str) event for each reading every second. The GUIDs are `25:00:00:00:00:00:00:00:00:00:00:00:08:0D:00:xx`, where the last byte is the reading (sensor index). They are described [here](https://github.com/grodansparadis/vscp/wiki/VSCP-Demo-GUID%27s#raspberry-pi-6).
@@ -37,8 +39,9 @@ The coloured zones of the gauges are the ones on [power.html](https://demo.vscp.
 The [LilyGO T-HMI](https://github.com/Xinyuan-LilyGO/T-HMI): ESP32-S3R8 (16 MB flash, 8 MB PSRAM), 2.8" 320x240 ST7789 display on an 8-bit parallel bus, XPT2046 resistive touch and a micro SD card slot. Nothing else is needed. The pins are in [main/board.h](main/board.h).
 
 - The display is used in landscape, turned the same way as in the LilyGO examples
-- **Button IO21**: next tab, or back from a reading's page. **Hold it while the logo is shown** to calibrate the touch screen
-- **BOOT button (IO0)**: previous tab, or back
+- **BOOT button (IO0)**: next tab, or back from a reading's page. **Hold it while the logo is shown** to calibrate the touch screen (press it after the logo has appeared: held during reset it starts the bootloader)
+- **Reed switch (IO21)**, on the board near the USB-C connector: hold a magnet at it for the previous tab, or back
+- A 3D printable box is in [enclosure/](enclosure/) (FreeCAD script, STL and STEP files), see [the documentation](docs/enclosure.md)
 - An SD card is not required. Without it nothing is logged, and the 24 h and 7 d graphs are not available (10 min and 1 h are kept in memory)
 
 ## Build and flash
@@ -119,7 +122,7 @@ python3 tools/plot_history.py /media/$USER/SDCARD/energy -r 20 -r 21 -r 22 --out
 
 ### Touch calibration
 
-A default calibration (from the LilyGO examples) is used until the screen has been calibrated. To calibrate, press **Calibrate touch** on the info page, or hold button IO21 while the logo is shown, and touch the centre of the three crosses with a stylus. The calibration is saved in NVS. If nothing is touched for 30 s the calibration is not changed.
+A default calibration (from the LilyGO examples) is used until the screen has been calibrated. To calibrate, press **Calibrate touch** on the info page, or hold the BOOT button while the logo is shown, and touch the centre of the three crosses with a stylus. The calibration is saved in NVS. If nothing is touched for 30 s the calibration is not changed.
 
 ## Files
 

@@ -663,6 +663,7 @@ static struct {
   chart_t chart;
   uint32_t hist_id;
   uint32_t hist_ticks;
+  lv_obj_t *modes; // Gauge/10 min/... buttons
 } s_det;
 
 static void
@@ -731,6 +732,9 @@ static void
 detail_set_mode(int mode)
 {
   s_det.mode = mode;
+  if (s_det.modes) {
+    lv_buttonmatrix_set_button_ctrl(s_det.modes, mode, LV_BUTTONMATRIX_CTRL_CHECKED);
+  }
   if (mode == 0) {
     lv_obj_add_flag(s_det.chart_box, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(s_det.gauge ? s_det.gauge->scale : s_det.number_box, LV_OBJ_FLAG_HIDDEN);
@@ -832,6 +836,7 @@ open_detail(int ch)
 
   // Mode
   lv_obj_t *bm = lv_buttonmatrix_create(scr);
+  s_det.modes   = bm;
   lv_buttonmatrix_set_map(bm, detail_map);
   lv_buttonmatrix_set_button_ctrl_all(bm, LV_BUTTONMATRIX_CTRL_CHECKABLE);
   lv_buttonmatrix_set_one_checked(bm, true);
@@ -887,7 +892,8 @@ static void
 button_timer_cb(lv_timer_t *t)
 {
   static bool was_down[2];
-  static const int pins[2] = { BOARD_BUTTON1_PIN, BOARD_BUTTON2_PIN };
+  // BOOT: next tab. Reed switch (magnet): previous tab. Both: back from a reading's page
+  static const int pins[2] = { BOARD_BOOT_PIN, BOARD_REED_PIN };
   for (int i = 0; i < 2; i++) {
     bool down = gpio_get_level(pins[i]) == 0;
     if (down && !was_down[i]) {
@@ -896,7 +902,7 @@ button_timer_cb(lv_timer_t *t)
       }
       else if (lv_screen_active() == s_main) {
         int tab = lv_tabview_get_tab_active(s_tabview);
-        tab     = (i == 1) ? (tab + 1) % TAB_COUNT : (tab + TAB_COUNT - 1) % TAB_COUNT;
+        tab     = (i == 0) ? (tab + 1) % TAB_COUNT : (tab + TAB_COUNT - 1) % TAB_COUNT;
         lv_tabview_set_active(s_tabview, tab, LV_ANIM_ON);
       }
     }
@@ -943,7 +949,7 @@ build_main(void)
   build_info(tabs[TAB_INFO]);
 
   gpio_config_t io = {
-    .pin_bit_mask = (1ULL << BOARD_BUTTON1_PIN) | (1ULL << BOARD_BUTTON2_PIN),
+    .pin_bit_mask = (1ULL << BOARD_BOOT_PIN) | (1ULL << BOARD_REED_PIN),
     .mode         = GPIO_MODE_INPUT,
     .pull_up_en   = GPIO_PULLUP_ENABLE,
   };

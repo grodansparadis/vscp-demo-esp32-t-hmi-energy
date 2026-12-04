@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <esp_crt_bundle.h>
 #include <esp_event.h>
 #include <esp_log.h>
 #include <esp_mac.h>
@@ -105,6 +106,7 @@ mqtt_start(void)
 
   esp_mqtt_client_config_t cfg = {
     .broker.address.uri                  = g_config.mqtt_uri,
+    .broker.verification.crt_bundle_attach = esp_crt_bundle_attach, // For mqtts://
     .credentials.client_id               = client_id,
     .credentials.username                = g_config.mqtt_user[0] ? g_config.mqtt_user : NULL,
     .credentials.authentication.password = g_config.mqtt_password[0] ? g_config.mqtt_password : NULL,

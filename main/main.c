@@ -5,7 +5,9 @@
   VSCP demo server (VSCP events over MQTT) as gauges and graphs. The
   readings are logged to the SD card.
 
-  Hold button 2 (IO21) while the logo is shown to calibrate the touch screen.
+  Hold the BOOT button (press it after the logo is shown, not while
+  resetting) or hold a magnet at the reed switch (IO21) while the logo is
+  shown to calibrate the touch screen.
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -74,16 +76,16 @@ app_main(void)
   }
 
   gpio_config_t io = {
-    .pin_bit_mask = 1ULL << BOARD_BUTTON2_PIN,
+    .pin_bit_mask = (1ULL << BOARD_BOOT_PIN) | (1ULL << BOARD_REED_PIN),
     .mode         = GPIO_MODE_INPUT,
     .pull_up_en   = GPIO_PULLUP_ENABLE,
   };
   gpio_config(&io);
-  bool calibrate = gpio_get_level(BOARD_BUTTON2_PIN) == 0;
+  bool calibrate = gpio_get_level(BOARD_BOOT_PIN) == 0 || gpio_get_level(BOARD_REED_PIN) == 0;
 
   lvgl_port_lock(0);
   if (calibrate) {
-    ESP_LOGI(TAG, "Button 2 held: touch calibration");
+    ESP_LOGI(TAG, "BOOT or reed switch held: touch calibration");
     ui_show_calibration();
   }
   else {
