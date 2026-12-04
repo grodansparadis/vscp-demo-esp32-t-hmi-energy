@@ -524,18 +524,25 @@ source_event_count(void)
   return s_events;
 }
 
+// The source in use, or the one set if it has not been started yet (no IP address yet)
+static src_kind_t
+current_kind(void)
+{
+  return s_kind != SRC_UNKNOWN ? s_kind : kind_from_name(g_config.source);
+}
+
 const char *
 source_name(void)
 {
   static const char *names[] = { "MQTT", "multicast", "UDP", "websocket ws1", "websocket ws2", "?" };
-  return names[s_kind];
+  return names[current_kind()];
 }
 
 void
 source_status(char *buf, size_t size)
 {
   int pos = 0;
-  switch (s_kind) {
+  switch (current_kind()) {
     case SRC_MQTT:
       pos = snprintf(buf, size, "MQTT %s\n%s, %s", g_config.mqtt_uri, g_config.mqtt_topic,
                      s_connected ? "connected" : "not connected");
