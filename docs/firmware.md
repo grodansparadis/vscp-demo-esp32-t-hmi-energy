@@ -28,9 +28,9 @@ The firmware is written in C for [ESP-IDF](https://docs.espressif.com/projects/e
 
 1. NVS (saved settings) and the reading store are started
 2. The display is started and the logo shown; then the backlight is turned on
-3. The SD card is mounted and the settings read (`config.json` overrides the built-in settings)
+3. The SD card is mounted and the settings read (`config.json` overrides the built-in settings, and a Wi-Fi network chosen on the screen, saved in NVS, overrides both)
 4. The logging task is started, and Wi-Fi. When the board has an IP address, SNTP and MQTT are started
-5. When the logo has been shown for five seconds the main screen is shown (or the touch calibration, if BOOT is held or a magnet is at the reed switch)
+5. When the logo has been shown for five seconds the main screen is shown (or the touch calibration, if BOOT is held or a magnet is at the reed switch, or Wi-Fi setup, if no Wi-Fi network is set)
 
 ## Data flow
 

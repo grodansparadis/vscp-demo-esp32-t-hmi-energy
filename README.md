@@ -11,7 +11,7 @@ A [VSCP](https://www.vscp.org) energy display on the [LilyGO T-HMI](https://lily
 - Connects to Wi-Fi and subscribes to the VSCP events on an MQTT broker (`vscp/#` on `mqtt.vscp.org` by default)
 - Touch screen: tabs for the total, power, current and voltage of the three phases (gauges or a graph), a list of all readings, and an info page. Touch a gauge or a reading for its own page, with a gauge and the last 10 minutes, hour, 24 hours or 7 days
 - Logs all readings to the SD card every minute, one CSV file a day
-- Settings in `menuconfig`, or in a `config.json` file on the SD card
+- Choose the Wi-Fi network on the touch screen (scan, password keyboard), or set it in `menuconfig` or a `config.json` file on the SD card
 
 The full documentation is in [docs/](docs/README.md) (a [docsify](https://docsify.js.org) site: getting started, settings, the screens, the VSCP events, the SD card log, hardware, a box for the display, firmware and troubleshooting).
 
@@ -51,7 +51,7 @@ Install [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/
 ```bash
 git clone https://github.com/grodansparadis/vscp-demo-esp32-t-hmi-energy.git
 cd vscp-demo-esp32-t-hmi-energy
-cp sdkconfig.defaults.local.example sdkconfig.defaults.local   # then set the Wi-Fi SSID and password
+cp sdkconfig.defaults.local.example sdkconfig.defaults.local   # then set the Wi-Fi SSID and password (optional)
 idf.py build
 idf.py -p /dev/ttyACM0 flash monitor
 ```
@@ -75,6 +75,8 @@ The settings are in `idf.py menuconfig` under **VSCP Energy Display**:
 | Seconds the logo is shown | 5 |
 
 Local settings go in `sdkconfig.defaults.local`, which is not committed, so the Wi-Fi password stays on your computer. Delete `sdkconfig` (or run `idf.py reconfigure`) after changing it.
+
+The Wi-Fi network can also be chosen on the touch screen: Info page, **Wi-Fi setup** (shown at startup when no network is set). It lists the networks found; touch one and type the password. When the connection works the network is saved in NVS and overrides `config.json` and `menuconfig`, until **Forget the saved network** is touched. See [Wi-Fi setup](docs/using.md#wi-fi-setup).
 
 The settings can also be changed without building: put a `config.json` file in the root of the SD card ([config.json.example](config.json.example)). Values in it override the built-in ones, and keys that are left out keep their built-in value. The info page shows where the settings came from.
 
@@ -115,7 +117,8 @@ python3 tools/plot_history.py /media/$USER/SDCARD/energy -r 20 -r 21 -r 22 --out
 | Total | Active power out (gauge), energy used today, meter reading, power in (export), and power of each phase. Touch the gauge for its page |
 | Power, Current, Voltage | L1, L2 and L3 as gauges, or as a graph of the last 10 minutes (Gauges/Graph at the bottom). Touch a gauge for its page |
 | All | All 26 readings. Touch one for its page |
-| Info | Time, Wi-Fi, MQTT, number of events received, SD card, backlight and touch calibration |
+| Info | Time, Wi-Fi, MQTT, number of events received, SD card, backlight, Wi-Fi setup and touch calibration |
+| Wi-Fi setup | The networks found, a keyboard for the password, and whether the connection worked |
 | A reading | Gauge (or the value, for the meter readings), and graphs of the last 10 minutes or hour (from memory, a point every 5 s), or 24 hours or 7 days (from the SD card log). Back with the arrow or a button |
 
 ![24 hours](images/screen_detail_24h.png) ![Meter reading](images/screen_detail_counter.png) ![Info](images/screen_info.png)

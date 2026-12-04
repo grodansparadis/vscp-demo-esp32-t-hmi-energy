@@ -1,5 +1,6 @@
 # Copy to sdkconfig.defaults.local (not committed) and edit, then
 # delete sdkconfig (or run idf.py reconfigure) so the values are used.
+# Leave the Wi-Fi network out to choose it on the touch screen instead.
 CONFIG_ENERGY_WIFI_SSID="ssid"
 CONFIG_ENERGY_WIFI_PASSWORD="password"
 # The VSCP demo server is the default broker

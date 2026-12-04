@@ -1,6 +1,18 @@
 # Settings
 
-The settings are built into the firmware (from `menuconfig`), and can be changed on the device with a `config.json` file on the SD card. The info page on the display shows which was used.
+The settings are built into the firmware (from `menuconfig`), and can be changed on the device with a `config.json` file on the SD card. The Wi-Fi network can also be chosen on the touch screen. The info page on the display shows which was used.
+
+## Wi-Fi network
+
+There are three ways to set the Wi-Fi network. If more than one is used, the first in this list wins:
+
+1. **On the touch screen**: Info page, **Wi-Fi setup**. Choose a network and type the password (see [Wi-Fi setup](using.md#wi-fi-setup)). The network is saved in the board (NVS) when the connection works, and is kept when new firmware is flashed. **Forget the saved network** in the list goes back to the network from 2 or 3
+2. **`config.json`** on the SD card: `wifi_ssid` and `wifi_password`
+3. **Built in** with `menuconfig` or `sdkconfig.defaults.local` (below)
+
+If no network is set at all, Wi-Fi setup is shown when the logo has been shown, so a board can be set up without building the firmware yourself. `idf.py erase-flash` also clears the saved network.
+
+## All settings
 
 | Setting | menuconfig (VSCP Energy Display) | config.json | Default |
 | --- | --- | --- | --- |

@@ -65,8 +65,27 @@ The graphs scale themselves to the values; the lowest and highest value are show
 The time (set from the internet with SNTP), the Wi-Fi network, IP address and signal, the MQTT broker and topic, the number of meter events received, and the SD card: free space, rows logged since the display was started and the file written to. Scroll down for:
 
 - **Brightness**: the backlight. It is saved and used at the next start
+- **Wi-Fi setup**: choose the Wi-Fi network, see below
 - **Calibrate touch**: see below
-- The firmware version and where the settings came from (built in, or `config.json` on the SD card)
+- The firmware version and where the settings came from (built in, or `config.json` on the SD card, and if the Wi-Fi network was set on the screen)
+
+## Wi-Fi setup
+
+![Networks](images/wifi_list.png) ![Password](images/wifi_password.png)
+
+Touch **Wi-Fi setup** on the info page. It is also shown at startup if no Wi-Fi network has been set.
+
+The networks found are listed, strongest first, with the signal in dBm; a network without a password says *open*. The network in use has a check mark. Touch ⟳ to look again, and the arrow to go back.
+
+Touch a network, type the password with the keyboard and touch ✓ (or ↵). The eye button shows the password. **1#** gives digits and symbols, **ABC** capital letters. For a network that is not in the list (a hidden network), touch **Hidden network...** and type its name first.
+
+![Connected](images/wifi_ok.png) ![Not connected](images/wifi_failed.png)
+
+If the board connects, the network is saved and used from now on, also after a restart. If it does not connect within about 10 seconds (25 if there is no answer at all), the reason is shown (for example *wrong password?*) and the network used before is connected again. **Try again** goes back to the password.
+
+**Forget the saved network**, at the end of the list, removes the network saved here. The network from `config.json` or the firmware is used again (see [settings](settings.md#wi-fi-network)).
+
+The ESP32 only uses 2.4 GHz networks. WPA2 and WPA3 are supported; a password must have at least 8 characters.
 
 ## Buttons
 

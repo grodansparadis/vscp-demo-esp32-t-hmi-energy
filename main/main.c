@@ -88,6 +88,10 @@ app_main(void)
     ESP_LOGI(TAG, "BOOT or reed switch held: touch calibration");
     ui_show_calibration();
   }
+  else if (!g_config.wifi_ssid[0]) {
+    ESP_LOGI(TAG, "No Wi-Fi network set: Wi-Fi setup");
+    ui_show_wifi();
+  }
   else {
     ui_show_main();
   }

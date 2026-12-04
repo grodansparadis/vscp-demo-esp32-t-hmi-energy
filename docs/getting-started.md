@@ -14,7 +14,7 @@ cd vscp-demo-esp32-t-hmi-energy
 cp sdkconfig.defaults.local.example sdkconfig.defaults.local
 ```
 
-Set your Wi-Fi network in `sdkconfig.defaults.local`:
+Set your Wi-Fi network in `sdkconfig.defaults.local` (or leave it empty and choose the network on the touch screen after flashing, see [Wi-Fi setup](using.md#wi-fi-setup)):
 
 ```
 CONFIG_ENERGY_WIFI_SSID="my-network"
@@ -60,4 +60,4 @@ The touch screen uses a default calibration. If touches land beside the buttons,
 
 ## Change the settings later
 
-All settings, including Wi-Fi, can also be changed without building: put a `config.json` file on the SD card. See [settings](settings.md).
+The Wi-Fi network can be changed on the touch screen: Info page, **Wi-Fi setup**. All settings, including Wi-Fi, can also be changed without building: put a `config.json` file on the SD card. See [settings](settings.md).

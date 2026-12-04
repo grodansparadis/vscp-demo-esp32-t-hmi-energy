@@ -29,6 +29,11 @@ void ui_show_main(void);
 void ui_show_calibration(void);
 
 /**
+ * @brief Show the Wi-Fi setup (scan, choose a network, password)
+ */
+void ui_show_wifi(void);
+
+/**
  * @brief Backlight in percent, saved in NVS
  */
 int ui_saved_brightness(void);

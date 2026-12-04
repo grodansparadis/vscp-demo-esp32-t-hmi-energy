@@ -2,7 +2,8 @@
   config.h - Settings of the energy display
 
   The defaults come from menuconfig (VSCP Energy Display). A config.json
-  file in the root of the SD card overrides them.
+  file in the root of the SD card overrides them. A Wi-Fi network chosen
+  on the screen is saved in NVS and overrides both.
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -32,6 +33,7 @@ typedef struct {
   char sntp_server[64];
   int log_interval; // Seconds
   bool from_sd;     // Settings were read from CONFIG_FILE
+  bool wifi_saved;  // Wi-Fi network chosen on the screen (saved in NVS)
 } app_config_t;
 
 extern app_config_t g_config;
@@ -41,6 +43,17 @@ extern app_config_t g_config;
  * @param sd_mounted True if the SD card is mounted on /sdcard
  */
 void config_load(bool sd_mounted);
+
+/**
+ * @brief Save the Wi-Fi network chosen on the screen in NVS
+ */
+void config_save_wifi(const char *ssid, const char *password);
+
+/**
+ * @brief Forget the saved Wi-Fi network. g_config gets the network from
+ *        config.json or menuconfig again.
+ */
+void config_forget_wifi(void);
 
 /**
  * @brief Parse a GUID "25:00:...:0D" (at least ENERGY_GUID_MATCH_LEN bytes)

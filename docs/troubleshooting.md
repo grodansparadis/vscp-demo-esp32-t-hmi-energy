@@ -21,7 +21,7 @@ The info page on the display shows the same.
 
 | Status line / info page | Check |
 | --- | --- |
-| `Wi-Fi down`, `connecting...` | SSID and password ([settings](settings.md)). The ESP32 only uses 2.4 GHz networks |
+| `Wi-Fi down`, `connecting...` | SSID and password ([settings](settings.md)), or choose the network again in [Wi-Fi setup](using.md#wi-fi-setup). The ESP32 only uses 2.4 GHz networks |
 | `MQTT down` | Broker URI, user and password. Can the network reach the broker (port 1883)? Try `mosquitto_sub -h mqtt.vscp.org -u vscp -P secret -t 'vscp/#' -C 5` from a computer on the same network |
 | `MQTT up`, `0 meter events` | The topic and GUID. Check that events with the GUID arrive: `mosquitto_sub ... -t 'vscp/#' -v \| grep 08:0D` |
 

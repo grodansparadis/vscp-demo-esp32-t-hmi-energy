@@ -8,6 +8,7 @@
   Detail        One reading as a gauge, the last 10 minutes or hour (from
                 memory), or the last 24 hours or 7 days (from the SD card)
   Calibration   Three point touch calibration
+  Wi-Fi setup   Choose a network and enter the password
 
   The values are read from the store (energy.c) by an LVGL timer, so no
   other task touches LVGL.
@@ -590,6 +591,14 @@ calibrate_cb(lv_event_t *e)
 }
 
 static void
+wifi_setup_cb(lv_event_t *e)
+{
+  ui_show_wifi();
+}
+
+static lv_obj_t *s_info_about;
+
+static void
 build_info(lv_obj_t *tab)
 {
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
@@ -611,17 +620,20 @@ build_info(lv_obj_t *tab)
   lv_obj_add_event_cb(slider, brightness_cb, LV_EVENT_VALUE_CHANGED, NULL);
   lv_obj_add_event_cb(slider, brightness_cb, LV_EVENT_RELEASED, NULL);
 
-  lv_obj_t *btn = lv_button_create(tab);
-  lv_obj_t *bl  = label(btn, &lv_font_montserrat_14, 0xFFFFFF, "Calibrate touch");
+  lv_obj_t *row = box(tab);
+  lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(row, 8, 0);
+  lv_obj_t *btn = lv_button_create(row);
+  lv_obj_t *bl  = label(btn, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_WIFI " Wi-Fi setup");
+  lv_obj_center(bl);
+  lv_obj_add_event_cb(btn, wifi_setup_cb, LV_EVENT_CLICKED, NULL);
+  btn = lv_button_create(row);
+  bl  = label(btn, &lv_font_montserrat_14, 0xFFFFFF, "Calibrate touch");
   lv_obj_center(bl);
   lv_obj_add_event_cb(btn, calibrate_cb, LV_EVENT_CLICKED, NULL);
 
-  const esp_app_desc_t *app = esp_app_get_description();
-  lv_obj_t *about           = label(tab, &lv_font_montserrat_12, COLOR_DIM, "");
-  lv_label_set_text_fmt(about,
-                        "VSCP energy display %s\nSettings: %s\nData: VSCP demo server, Raspberry Pi 6\n"
-                        "https://www.vscp.org",
-                        app->version, g_config.from_sd ? "SD card config.json" : "built in");
+  s_info_about = label(tab, &lv_font_montserrat_12, COLOR_DIM, "");
 }
 
 static void
@@ -642,6 +654,13 @@ update_info(void)
   lv_label_set_text(s_info_net, buf);
   datalog_status(buf, sizeof(buf));
   lv_label_set_text_fmt(s_info_sd, "SD card: %s", buf);
+
+  const esp_app_desc_t *app = esp_app_get_description();
+  lv_label_set_text_fmt(s_info_about,
+                        "VSCP energy display %s\nSettings: %s%s\nData: VSCP demo server, Raspberry Pi 6\n"
+                        "https://www.vscp.org",
+                        app->version, g_config.from_sd ? "SD card config.json" : "built in",
+                        g_config.wifi_saved ? ", Wi-Fi set on the screen" : "");
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1105,3 +1124,426 @@ ui_show_calibration(void)
   lv_screen_load_anim(scr, LV_SCR_LOAD_ANIM_NONE, 0, 0, !from_main);
 }
 
+
+///////////////////////////////////////////////////////////////////////////////
+// Wi-Fi setup
+//
+// List of networks (scan) -> password with a keyboard -> connect. The
+// network is saved in NVS when the connection works. If it does not, the
+// network used before is connected again.
+
+#define WIFI_MAX_APS     20
+#define WIFI_CONNECT_S   25
+#define WIFI_PAGE_LIST   0
+#define WIFI_PAGE_SSID   1
+#define WIFI_PAGE_PASS   2
+#define WIFI_PAGE_CONN   3
+#define WIFI_PAGE_RESULT 4
+
+static struct {
+  lv_obj_t *scr;
+  lv_timer_t *timer;
+  int page;
+  lv_obj_t *list;
+  lv_obj_t *status;
+  lv_obj_t *ta;
+  net_ap_t aps[WIFI_MAX_APS];
+  int n_aps;
+  bool scanning;
+  int scan_retries;
+  char ssid[33];
+  bool secure;
+  char prev_ssid[33];
+  char prev_password[65];
+  uint32_t ticks;
+} s_wifi;
+
+static void wifi_page_list(bool scan);
+static void wifi_page_text(int page);
+
+static void
+wifi_close_cb(lv_event_t *e)
+{
+  ui_show_main();
+}
+
+static void
+wifi_deleted_cb(lv_event_t *e)
+{
+  if (s_wifi.timer) {
+    lv_timer_delete(s_wifi.timer);
+  }
+  memset(&s_wifi, 0, sizeof(s_wifi));
+}
+
+static lv_obj_t *
+wifi_header(const char *title, lv_event_cb_t back_cb)
+{
+  lv_obj_clean(s_wifi.scr);
+  lv_obj_t *back = lv_button_create(s_wifi.scr);
+  lv_obj_set_size(back, 44, 30);
+  lv_obj_set_pos(back, 4, 4);
+  lv_obj_t *bl = label(back, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_LEFT);
+  lv_obj_center(bl);
+  lv_obj_add_event_cb(back, back_cb, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *t = label(s_wifi.scr, &lv_font_montserrat_14, COLOR_TEXT, title);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(t, 210);
+  lv_obj_set_pos(t, 56, 4);
+  s_wifi.status = label(s_wifi.scr, &lv_font_montserrat_12, COLOR_DIM, "");
+  lv_label_set_long_mode(s_wifi.status, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(s_wifi.status, 210);
+  lv_obj_set_pos(s_wifi.status, 56, 22);
+  return t;
+}
+
+static void
+wifi_connect(void)
+{
+  const char *pw = s_wifi.secure ? lv_textarea_get_text(s_wifi.ta) : "";
+  if (s_wifi.secure && strlen(pw) < 8) {
+    lv_obj_set_style_text_color(s_wifi.status, lv_color_hex(0xFF6060), 0);
+    lv_label_set_text(s_wifi.status, "At least 8 characters");
+    return;
+  }
+  char password[65];
+  strlcpy(password, pw, sizeof(password));
+  strlcpy(s_wifi.prev_ssid, g_config.wifi_ssid, sizeof(s_wifi.prev_ssid));
+  strlcpy(s_wifi.prev_password, g_config.wifi_password, sizeof(s_wifi.prev_password));
+
+  lv_obj_clean(s_wifi.scr);
+  s_wifi.page  = WIFI_PAGE_CONN;
+  s_wifi.ticks = 0;
+  lv_obj_t *sp = lv_spinner_create(s_wifi.scr);
+  lv_obj_set_size(sp, 60, 60);
+  lv_obj_align(sp, LV_ALIGN_CENTER, 0, -30);
+  s_wifi.status = label(s_wifi.scr, &lv_font_montserrat_14, COLOR_TEXT, "");
+  lv_label_set_text_fmt(s_wifi.status, "Connecting to %s...", s_wifi.ssid);
+  lv_obj_align(s_wifi.status, LV_ALIGN_CENTER, 0, 30);
+
+  net_wifi_set(s_wifi.ssid, password);
+}
+
+static void
+wifi_again_cb(lv_event_t *e)
+{
+  if (s_wifi.secure) {
+    wifi_page_text(WIFI_PAGE_PASS);
+  }
+  else {
+    wifi_page_list(false);
+  }
+}
+
+static void
+wifi_list_cb(lv_event_t *e)
+{
+  wifi_page_list(true);
+}
+
+static void
+wifi_result(bool ok, const char *why)
+{
+  lv_obj_clean(s_wifi.scr);
+  s_wifi.page = WIFI_PAGE_RESULT;
+  lv_obj_t *t = label(s_wifi.scr, &lv_font_montserrat_20, ok ? 0x60D060 : 0xFF6060,
+                      ok ? LV_SYMBOL_OK " Connected" : LV_SYMBOL_CLOSE " Not connected");
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 30);
+  lv_obj_t *msg = label(s_wifi.scr, &lv_font_montserrat_14, COLOR_TEXT, "");
+  lv_obj_set_width(msg, 300);
+  lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(msg, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(msg, LV_ALIGN_TOP_MID, 0, 70);
+  if (ok) {
+    char ip[20];
+    net_wifi_ip(ip, sizeof(ip));
+    lv_label_set_text_fmt(msg, "%s\nIP address %s\n\nThe network is saved and used from now on.", s_wifi.ssid, ip);
+  }
+  else if (s_wifi.prev_ssid[0]) {
+    lv_label_set_text_fmt(msg, "%s: %s\n\n%s is used again.", s_wifi.ssid, why, s_wifi.prev_ssid);
+  }
+  else {
+    lv_label_set_text_fmt(msg, "%s: %s", s_wifi.ssid, why);
+  }
+
+  lv_obj_t *done = lv_button_create(s_wifi.scr);
+  lv_obj_set_size(done, 120, 40);
+  lv_obj_align(done, ok ? LV_ALIGN_BOTTOM_MID : LV_ALIGN_BOTTOM_RIGHT, ok ? 0 : -20, -16);
+  lv_obj_t *dl = label(done, &lv_font_montserrat_14, 0xFFFFFF, ok ? "Done" : "Networks");
+  lv_obj_center(dl);
+  lv_obj_add_event_cb(done, ok ? wifi_close_cb : wifi_list_cb, LV_EVENT_CLICKED, NULL);
+  if (!ok) {
+    lv_obj_t *again = lv_button_create(s_wifi.scr);
+    lv_obj_set_size(again, 120, 40);
+    lv_obj_align(again, LV_ALIGN_BOTTOM_LEFT, 20, -16);
+    lv_obj_t *al = label(again, &lv_font_montserrat_14, 0xFFFFFF, "Try again");
+    lv_obj_center(al);
+    lv_obj_add_event_cb(again, wifi_again_cb, LV_EVENT_CLICKED, NULL);
+  }
+}
+
+static void
+wifi_poll_connect(void)
+{
+  s_wifi.ticks++;
+  if (net_wifi_connected()) {
+    config_save_wifi(g_config.wifi_ssid, g_config.wifi_password);
+    wifi_result(true, NULL);
+    return;
+  }
+  // The first attempt can fail while the access point is still busy with
+  // the earlier one, so a failure must be seen after a few seconds
+  const char *why = net_wifi_failure();
+  bool give_up    = s_wifi.ticks * 200 >= WIFI_CONNECT_S * 1000 || (why && s_wifi.ticks * 200 >= 8000);
+  if (give_up) {
+    if (!why) {
+      why = "no answer";
+    }
+    char reason[32];
+    strlcpy(reason, why, sizeof(reason));
+    if (s_wifi.prev_ssid[0]) {
+      net_wifi_set(s_wifi.prev_ssid, s_wifi.prev_password);
+    }
+    wifi_result(false, reason);
+  }
+}
+
+static void
+wifi_text_cb(lv_event_t *e)
+{
+  lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_CANCEL) {
+    wifi_page_list(false);
+    return;
+  }
+  if (code != LV_EVENT_READY) {
+    return;
+  }
+  if (s_wifi.page == WIFI_PAGE_SSID) {
+    const char *ssid = lv_textarea_get_text(s_wifi.ta);
+    if (!ssid[0]) {
+      return;
+    }
+    strlcpy(s_wifi.ssid, ssid, sizeof(s_wifi.ssid));
+    s_wifi.secure = true;
+    wifi_page_text(WIFI_PAGE_PASS);
+  }
+  else {
+    wifi_connect();
+  }
+}
+
+static void
+wifi_text_back_cb(lv_event_t *e)
+{
+  wifi_page_list(false);
+}
+
+static void
+wifi_show_cb(lv_event_t *e)
+{
+  lv_obj_t *btn = lv_event_get_target_obj(e);
+  bool hidden   = lv_textarea_get_password_mode(s_wifi.ta);
+  lv_textarea_set_password_mode(s_wifi.ta, !hidden);
+  lv_label_set_text(lv_obj_get_child(btn, 0), hidden ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_EYE_OPEN);
+}
+
+static void
+wifi_open_password_cb(lv_event_t *e)
+{
+  // An open network without a password: the password field is left empty
+  wifi_connect();
+}
+
+static void
+wifi_page_text(int page)
+{
+  s_wifi.page = page;
+  char title[64];
+  if (page == WIFI_PAGE_SSID) {
+    strlcpy(title, "Name of the network", sizeof(title));
+  }
+  else {
+    snprintf(title, sizeof(title), "Password for %s", s_wifi.ssid);
+  }
+  wifi_header(title, wifi_text_back_cb);
+  lv_label_set_text(s_wifi.status, page == WIFI_PAGE_SSID ? "For a network that is not in the list"
+                                                          : "Touch " LV_SYMBOL_OK " to connect");
+
+  s_wifi.ta = lv_textarea_create(s_wifi.scr);
+  lv_textarea_set_one_line(s_wifi.ta, true);
+  lv_textarea_set_max_length(s_wifi.ta, page == WIFI_PAGE_SSID ? 32 : 64);
+  lv_obj_set_style_text_font(s_wifi.ta, &lv_font_montserrat_14, 0);
+  lv_obj_set_size(s_wifi.ta, page == WIFI_PAGE_PASS ? 264 : 312, 34);
+  lv_obj_set_pos(s_wifi.ta, 4, 40);
+  if (page == WIFI_PAGE_PASS) {
+    lv_textarea_set_password_mode(s_wifi.ta, true);
+    lv_textarea_set_password_show_time(s_wifi.ta, 1000);
+    lv_obj_t *show = lv_button_create(s_wifi.scr);
+    lv_obj_set_size(show, 44, 34);
+    lv_obj_set_pos(show, 272, 40);
+    lv_obj_t *sl = label(show, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_EYE_OPEN);
+    lv_obj_center(sl);
+    lv_obj_add_event_cb(show, wifi_show_cb, LV_EVENT_CLICKED, NULL);
+  }
+
+  lv_obj_t *kb = lv_keyboard_create(s_wifi.scr);
+  lv_obj_set_size(kb, 320, 160);
+  lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_keyboard_set_textarea(kb, s_wifi.ta);
+  lv_obj_add_event_cb(kb, wifi_text_cb, LV_EVENT_READY, NULL);
+  lv_obj_add_event_cb(kb, wifi_text_cb, LV_EVENT_CANCEL, NULL);
+  lv_obj_add_event_cb(s_wifi.ta, wifi_text_cb, LV_EVENT_READY, NULL); // The Enter key
+}
+
+static void
+wifi_ap_cb(lv_event_t *e)
+{
+  int i = (int) (intptr_t) lv_event_get_user_data(e);
+  if (i < 0) { // Hidden network
+    wifi_page_text(WIFI_PAGE_SSID);
+    return;
+  }
+  strlcpy(s_wifi.ssid, s_wifi.aps[i].ssid, sizeof(s_wifi.ssid));
+  s_wifi.secure = s_wifi.aps[i].secure;
+  if (s_wifi.secure) {
+    wifi_page_text(WIFI_PAGE_PASS);
+  }
+  else {
+    wifi_open_password_cb(e);
+  }
+}
+
+static void
+wifi_forget_cb(lv_event_t *e)
+{
+  config_forget_wifi();
+  net_wifi_set(g_config.wifi_ssid, g_config.wifi_password);
+  wifi_page_list(false);
+}
+
+static void
+wifi_scan_cb(lv_event_t *e)
+{
+  wifi_page_list(true);
+}
+
+static void
+wifi_fill_list(void)
+{
+  lv_obj_clean(s_wifi.list);
+  for (int i = 0; i < s_wifi.n_aps; i++) {
+    const net_ap_t *ap = &s_wifi.aps[i];
+    bool current       = !strcmp(ap->ssid, g_config.wifi_ssid);
+    lv_obj_t *btn      = lv_list_add_button(s_wifi.list, current ? LV_SYMBOL_OK : LV_SYMBOL_WIFI, ap->ssid);
+    lv_obj_set_style_pad_ver(btn, 8, 0);
+    lv_obj_t *info = label(btn, &lv_font_montserrat_12, COLOR_DIM, "");
+    lv_label_set_text_fmt(info, "%s%d dBm", ap->secure ? "" : "open, ", ap->rssi);
+    lv_obj_add_event_cb(btn, wifi_ap_cb, LV_EVENT_CLICKED, (void *) (intptr_t) i);
+  }
+  lv_obj_t *hidden = lv_list_add_button(s_wifi.list, LV_SYMBOL_PLUS, "Hidden network...");
+  lv_obj_set_style_pad_ver(hidden, 8, 0);
+  lv_obj_add_event_cb(hidden, wifi_ap_cb, LV_EVENT_CLICKED, (void *) (intptr_t) -1);
+  if (g_config.wifi_saved) {
+    lv_obj_t *forget = lv_list_add_button(s_wifi.list, LV_SYMBOL_TRASH, "Forget the saved network");
+    lv_obj_set_style_pad_ver(forget, 8, 0);
+    lv_obj_add_event_cb(forget, wifi_forget_cb, LV_EVENT_CLICKED, NULL);
+  }
+}
+
+static void
+wifi_list_status(void)
+{
+  char ip[20];
+  net_wifi_ip(ip, sizeof(ip));
+  if (s_wifi.scanning) {
+    lv_label_set_text(s_wifi.status, "Looking for networks...");
+  }
+  else if (!s_wifi.n_aps) {
+    lv_label_set_text(s_wifi.status, "No networks found. Touch " LV_SYMBOL_REFRESH " to look again");
+  }
+  else if (!g_config.wifi_ssid[0]) {
+    lv_label_set_text(s_wifi.status, "No network set. Touch one to connect");
+  }
+  else if (ip[0]) {
+    lv_label_set_text_fmt(s_wifi.status, "Connected, %s", ip);
+  }
+  else {
+    lv_label_set_text_fmt(s_wifi.status, "Not connected (%s)", g_config.wifi_ssid);
+  }
+}
+
+static void
+wifi_page_list(bool scan)
+{
+  s_wifi.page = WIFI_PAGE_LIST;
+  wifi_header("Wi-Fi setup", wifi_close_cb);
+
+  lv_obj_t *rescan = lv_button_create(s_wifi.scr);
+  lv_obj_set_size(rescan, 44, 30);
+  lv_obj_set_pos(rescan, 272, 4);
+  lv_obj_t *rl = label(rescan, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_REFRESH);
+  lv_obj_center(rl);
+  lv_obj_add_event_cb(rescan, wifi_scan_cb, LV_EVENT_CLICKED, NULL);
+
+  s_wifi.list = lv_list_create(s_wifi.scr);
+  lv_obj_set_size(s_wifi.list, 320, 240 - 40);
+  lv_obj_set_pos(s_wifi.list, 0, 40);
+  lv_obj_set_style_bg_color(s_wifi.list, lv_color_hex(COLOR_BG), 0);
+  lv_obj_set_style_border_width(s_wifi.list, 0, 0);
+  lv_obj_set_style_radius(s_wifi.list, 0, 0);
+  lv_obj_set_style_text_font(s_wifi.list, &lv_font_montserrat_14, 0);
+  wifi_fill_list();
+
+  if (scan) {
+    s_wifi.scanning     = true;
+    s_wifi.scan_retries = 0;
+    net_scan_start();
+  }
+  wifi_list_status();
+}
+
+static void
+wifi_timer_cb(lv_timer_t *t)
+{
+  switch (s_wifi.page) {
+    case WIFI_PAGE_LIST:
+      if (s_wifi.scanning) {
+        int n;
+        net_scan_state_t st = net_scan_poll(s_wifi.aps, WIFI_MAX_APS, &n);
+        if ((st == NET_SCAN_FAILED || (st == NET_SCAN_DONE && n == 0)) && s_wifi.scan_retries < 2) {
+          s_wifi.scan_retries++; // Often happens while Wi-Fi is busy connecting
+          net_scan_start();
+        }
+        else if (st == NET_SCAN_DONE || st == NET_SCAN_FAILED) {
+          s_wifi.scanning = false;
+          if (st == NET_SCAN_DONE) {
+            s_wifi.n_aps = n;
+            wifi_fill_list();
+          }
+        }
+      }
+      wifi_list_status();
+      break;
+    case WIFI_PAGE_CONN:
+      wifi_poll_connect();
+      break;
+    default:
+      break;
+  }
+}
+
+void
+ui_show_wifi(void)
+{
+  lv_obj_t *old = lv_screen_active();
+  memset(&s_wifi, 0, sizeof(s_wifi));
+  s_wifi.scr = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(s_wifi.scr, lv_color_hex(COLOR_BG), 0);
+  lv_obj_remove_flag(s_wifi.scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(s_wifi.scr, wifi_deleted_cb, LV_EVENT_DELETE, NULL);
+  wifi_page_list(true);
+  s_wifi.timer = lv_timer_create(wifi_timer_cb, 200, NULL);
+  // Keep the main screen, delete anything else (the logo at startup)
+  lv_screen_load_anim(s_wifi.scr, LV_SCR_LOAD_ANIM_NONE, 0, 0, old != s_main);
+}
