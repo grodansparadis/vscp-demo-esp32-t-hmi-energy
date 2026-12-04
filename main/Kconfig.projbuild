@@ -3,11 +3,13 @@ menu "VSCP Energy Display"
     menu "Wi-Fi"
         config ENERGY_WIFI_SSID
             string "SSID"
-            default "ssid"
+            default ""
+            help
+                Leave empty to choose the network on the touch screen (Wi-Fi setup).
 
         config ENERGY_WIFI_PASSWORD
             string "Password"
-            default "password"
+            default ""
     endmenu
 
     menu "MQTT"

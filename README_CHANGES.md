@@ -20,4 +20,4 @@ tagged, rename **Unreleased** to the version and date, and start a new
 - Documentation in `docs/` (docsify), published at https://grodansparadis.github.io/vscp-demo-esp32-t-hmi-energy/
 - The BOOT button selects the next tab and starts the touch calibration; IO21 is a reed switch (a magnet), not a button, and selects the previous tab
 - A 3D printable box in `enclosure/` (FreeCAD script, STL, STEP)
-- Wi-Fi setup on the touch screen: scan, choose a network, password keyboard, hidden networks. The network is saved in NVS when the connection works (otherwise the earlier network is used again) and overrides `config.json` and menuconfig until it is forgotten. Shown at startup when no network is set
+- Wi-Fi setup on the touch screen: scan, choose a network, password keyboard, hidden networks. The network is saved in NVS when the connection works (otherwise the earlier network is used again) and overrides `config.json` and menuconfig until it is forgotten. Shown at startup when no network is set (the default: the Wi-Fi network in menuconfig is empty)
