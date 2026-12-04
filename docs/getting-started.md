@@ -10,7 +10,7 @@ Each [release](https://github.com/grodansparadis/vscp-demo-esp32-t-hmi-energy/re
 esptool.py --chip esp32s3 -p /dev/ttyACM0 write_flash 0x0 vscp-t-hmi-energy-v1.0.0.bin
 ```
 
-Wi-Fi setup is shown after the logo: choose your network and type the password (see [Wi-Fi setup](using.md#wi-fi-setup)). Then go on with [first start](#first-start). To build the firmware yourself, read on.
+The file starts at address 0 and also overwrites the saved settings (Wi-Fi network chosen on the screen, touch calibration, brightness). Wi-Fi setup is shown after the logo: choose your network and type the password (see [Wi-Fi setup](using.md#wi-fi-setup)). Then go on with [first start](#first-start). To build the firmware yourself, read on.
 
 ## Install ESP-IDF
 
