@@ -7,6 +7,8 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-04
+
 - The VSCP events can come from VSCP multicast, VSCP UDP or a VSCP websocket server (ws1 or ws2) instead of MQTT (`source` setting). Multicast and UDP frames can be plain, AES-128/192/256 encrypted, or encrypted with HMAC-SHA256, as from vscpl2drv-multicast and vscpl2drv-udp; with a key set only encrypted frames are used. The websocket login is encrypted with the server key (vscpkey)
 - The info page and the status log show the event source, and all VSCP events received as well as the meter's
 - Shows when data was last received: *Updated* on the first page, the time of each reading on its page, and the last event (any, and from the meter) on the info page and in the status log
