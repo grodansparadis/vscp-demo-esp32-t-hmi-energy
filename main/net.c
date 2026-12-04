@@ -1,5 +1,5 @@
 /*
-  net.c - Wi-Fi, SNTP and the MQTT subscription
+  net.c - Wi-Fi and SNTP; starts the event source (source.c)
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -12,25 +12,20 @@
 #include <string.h>
 #include <time.h>
 
-#include <esp_crt_bundle.h>
 #include <esp_event.h>
 #include <esp_log.h>
-#include <esp_mac.h>
 #include <esp_netif.h>
 #include <esp_netif_sntp.h>
 #include <esp_wifi.h>
-#include <mqtt_client.h>
 
 #include "config.h"
-#include "energy.h"
 #include "net.h"
+#include "source.h"
 
 static const char *TAG = "net";
 
 static esp_netif_t *s_netif;
-static esp_mqtt_client_handle_t s_mqtt;
 static volatile bool s_wifi_up;
-static volatile bool s_mqtt_up;
 static esp_ip4_addr_t s_ip;
 static volatile bool s_hold;      // No reconnect: a scan or a change of network
 static volatile bool s_assoc;     // Associated with the access point
@@ -44,12 +39,6 @@ bool
 net_wifi_connected(void)
 {
   return s_wifi_up;
-}
-
-bool
-net_mqtt_connected(void)
-{
-  return s_mqtt_up;
 }
 
 void
@@ -67,70 +56,7 @@ net_status(char *buf, size_t size)
   else {
     pos += snprintf(buf + pos, size - pos, "connecting...\n");
   }
-  snprintf(buf + pos, size - pos, "MQTT %s\n%s, %s\n%lu events", g_config.mqtt_uri, g_config.mqtt_topic,
-           s_mqtt_up ? "connected" : "not connected", (unsigned long) energy_event_count());
-}
-
-///////////////////////////////////////////////////////////////////////////////
-// MQTT
-
-static void
-mqtt_event_handler(void *arg, esp_event_base_t base, int32_t event_id, void *event_data)
-{
-  esp_mqtt_event_handle_t event = event_data;
-  switch ((esp_mqtt_event_id_t) event_id) {
-    case MQTT_EVENT_CONNECTED:
-      s_mqtt_up = true;
-      ESP_LOGI(TAG, "MQTT connected, subscribing to %s", g_config.mqtt_topic);
-      esp_mqtt_client_subscribe(s_mqtt, g_config.mqtt_topic, 0);
-      break;
-
-    case MQTT_EVENT_DISCONNECTED:
-      s_mqtt_up = false;
-      ESP_LOGW(TAG, "MQTT disconnected");
-      break;
-
-    case MQTT_EVENT_DATA:
-      // Events are small. A message split in parts is not a meter event.
-      if (event->current_data_offset == 0 && event->data_len == event->total_data_len) {
-        energy_handle_json(event->data, event->data_len);
-      }
-      break;
-
-    case MQTT_EVENT_ERROR:
-      ESP_LOGW(TAG, "MQTT error");
-      break;
-
-    default:
-      break;
-  }
-}
-
-static void
-mqtt_start(void)
-{
-  uint8_t mac[6];
-  char client_id[32];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  snprintf(client_id, sizeof(client_id), "vscp-t-hmi-%02x%02x%02x", mac[3], mac[4], mac[5]);
-
-  esp_mqtt_client_config_t cfg = {
-    .broker.address.uri                  = g_config.mqtt_uri,
-    .broker.verification.crt_bundle_attach = esp_crt_bundle_attach, // For mqtts://
-    .credentials.client_id               = client_id,
-    .credentials.username                = g_config.mqtt_user[0] ? g_config.mqtt_user : NULL,
-    .credentials.authentication.password = g_config.mqtt_password[0] ? g_config.mqtt_password : NULL,
-    .session.keepalive                   = 30,
-    .buffer.size                         = 2048,
-    .network.reconnect_timeout_ms        = 5000,
-  };
-  s_mqtt = esp_mqtt_client_init(&cfg);
-  if (!s_mqtt) {
-    ESP_LOGE(TAG, "MQTT client could not be created (URI %s)", g_config.mqtt_uri);
-    return;
-  }
-  esp_mqtt_client_register_event(s_mqtt, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
-  esp_mqtt_client_start(s_mqtt);
+  source_status(buf + pos, size - pos);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -205,7 +131,10 @@ wifi_event_handler(void *arg, esp_event_base_t base, int32_t event_id, void *eve
     if (!started) {
       started = true;
       sntp_start();
-      mqtt_start();
+      source_start();
+    }
+    else {
+      source_new_address();
     }
   }
 }

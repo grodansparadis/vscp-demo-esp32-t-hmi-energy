@@ -1,5 +1,5 @@
 /*
-  net.h - Wi-Fi, SNTP and the MQTT subscription
+  net.h - Wi-Fi and SNTP; starts the event source (source.c)
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -14,17 +14,16 @@
 #include <stdint.h>
 
 /**
- * @brief Connect to Wi-Fi, then start SNTP and MQTT (settings in g_config)
+ * @brief Connect to Wi-Fi, then start SNTP and the event source (settings in g_config)
  */
 void net_start(void);
 
 /**
- * @brief Network status for the info page
+ * @brief Network and event source status for the info page
  */
 void net_status(char *buf, size_t size);
 
 bool net_wifi_connected(void);
-bool net_mqtt_connected(void);
 
 // A network found by a scan
 typedef struct {

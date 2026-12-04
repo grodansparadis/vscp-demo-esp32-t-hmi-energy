@@ -80,6 +80,23 @@ extern const energy_channel_t energy_channels[ENERGY_CHANNELS];
 void energy_init(void);
 
 /**
+ * @brief Handle a VSCP event from any source. Events from the meter (the
+ *        GUID in g_config, CLASS2.MEASUREMENT_STR or _FLOAT) set a reading.
+ * @param vscp_class VSCP class
+ * @param guid 16 bytes
+ * @param data Event data
+ * @param len Number of data bytes
+ * @return The reading that was set, or -1
+ */
+int energy_handle_event(int vscp_class, const uint8_t *guid, const uint8_t *data, size_t len);
+
+/**
+ * @brief Handle a VSCP event as a parsed JSON object (see energy_handle_json)
+ */
+struct cJSON;
+int energy_handle_json_event(const struct cJSON *event);
+
+/**
  * @brief Handle a VSCP JSON event (as published on MQTT)
  * @param json Event, not null terminated
  * @param len Length of json
@@ -116,6 +133,50 @@ void energy_format(int ch, char *buf, size_t size, bool with_unit);
  * @brief Number of meter events received since start
  */
 uint32_t energy_event_count(void);
+
+/**
+ * @brief Set the alarm level of a reading
+ * @param ch The reading
+ * @param level In the unit of the events (W, A); 0 = no alarm
+ */
+void energy_set_alarm(int ch, float level);
+
+/**
+ * @brief The alarm level of a reading, in the unit of the events, 0 if none
+ */
+float energy_alarm_level(int ch);
+
+/**
+ * @brief Hysteresis of the alarms: an alarm starts when the value goes over the level, and ends
+ *        when it falls below level * (1 - fraction)
+ * @param fraction 0 to < 1, for example 0.05 for 5 %
+ */
+void energy_set_alarm_hysteresis(float fraction);
+
+/**
+ * @brief True if the reading is in alarm: its fresh value went over the alarm level and has not
+ *        yet fallen below the level minus the hysteresis. Call from the LVGL task only.
+ */
+bool energy_alarm(int ch);
+
+/**
+ * @brief Describe the readings in alarm, "Power out L2 7.2 kW (over 6.0)\n..."
+ * @return Number of readings in alarm
+ */
+int energy_alarm_text(char *buf, size_t size);
+
+/**
+ * @brief When a reading last arrived
+ * @param ch The reading, or -1 for any reading from the meter
+ * @return esp_timer_get_time() of the event, 0 if none yet
+ */
+int64_t energy_last_us(int ch);
+
+/**
+ * @brief "13:45:12 (5 s ago)", or "5 s ago" before the clock is set, or "never"
+ * @param time_us esp_timer_get_time() of the event, 0 if none
+ */
+void energy_format_when(int64_t time_us, char *buf, size_t size);
 
 /**
  * @brief Store the current readings in the in-memory history.

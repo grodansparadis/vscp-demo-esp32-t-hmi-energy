@@ -8,7 +8,7 @@ A [VSCP](https://www.vscp.org) energy display on the [LilyGO T-HMI](https://lily
 | ![Power graph](images/screen_power_graph.png) | ![Detail](images/screen_detail_gauge.png) | ![All readings](images/screen_all.png) |
 
 - The VSCP logo is shown for five seconds at startup
-- Connects to Wi-Fi and subscribes to the VSCP events on an MQTT broker (`vscp/#` on `mqtt.vscp.org` by default)
+- Connects to Wi-Fi and subscribes to the VSCP events on an MQTT broker (`vscp/#` on `mqtt.vscp.org` by default), or receives them by VSCP multicast, VSCP UDP (plain, AES or AES+HMAC) or from a VSCP websocket server (ws1 or ws2)
 - Touch screen: tabs for the total, power, current and voltage of the three phases (gauges or a graph), a list of all readings, and an info page. Touch a gauge or a reading for its own page, with a gauge and the last 10 minutes, hour, 24 hours or 7 days
 - Logs all readings to the SD card every minute, one CSV file a day
 - Choose the Wi-Fi network on the touch screen (scan, password keyboard), or set it in `menuconfig` or a `config.json` file on the SD card
@@ -65,6 +65,7 @@ The settings are in `idf.py menuconfig` under **VSCP Energy Display**:
 | Setting | Default |
 | --- | --- |
 | Wi-Fi SSID, password | |
+| Where the events come from | MQTT (or VSCP multicast, UDP, websocket ws1/ws2, see [event source](docs/settings.md#event-source)) |
 | MQTT broker URI | `mqtt://mqtt.vscp.org:1883` (the VSCP demo server) |
 | MQTT user, password | `vscp`, `secret` |
 | MQTT topic | `vscp/#` |
@@ -72,6 +73,7 @@ The settings are in `idf.py menuconfig` under **VSCP Energy Display**:
 | SNTP server | `pool.ntp.org` |
 | Time zone ([POSIX TZ](https://www.gnu.org/software/libc/manual/html_node/TZ-Variable.html)) | `CET-1CEST,M3.5.0,M10.5.0/3` (Central Europe) |
 | Seconds between log rows | 60 |
+| Alarm levels: total power, phase power, phase current | Off (hysteresis 5 %). A value over its level is highlighted and a red frame blinks, see [alarms](docs/using.md#alarms) |
 | Seconds the logo is shown | 5 |
 
 Local settings go in `sdkconfig.defaults.local`, which is not committed, so the Wi-Fi password stays on your computer. Delete `sdkconfig` (or run `idf.py reconfigure`) after changing it.
@@ -89,7 +91,7 @@ The settings can also be changed without building: put a `config.json` file in t
 }
 ```
 
-The other keys are `mqtt_user`, `mqtt_password`, `mqtt_topic`, `guid`, `sntp_server` and `log_interval`.
+The other keys are `source`, `mqtt_user`, `mqtt_password`, `mqtt_topic`, `multicast_group`, `multicast_port`, `udp_port`, `frame_key`, `frame_hmac_key`, `ws_uri`, `ws_user`, `ws_password`, `ws_key`, `guid`, `sntp_server`, `log_interval`, `alarm_power_w`, `alarm_phase_power_w`, `alarm_phase_current_a` and `alarm_hysteresis_pct`. For multicast, UDP and the websockets see [event source](docs/settings.md#event-source).
 
 ## The log on the SD card
 
@@ -114,7 +116,7 @@ python3 tools/plot_history.py /media/$USER/SDCARD/energy -r 20 -r 21 -r 22 --out
 
 | Screen | |
 | --- | --- |
-| Total | Active power out (gauge), energy used today, meter reading, power in (export), and power of each phase. Touch the gauge for its page |
+| Total | Active power out (gauge), energy used today, meter reading, power in (export), power of each phase, and when the meter was last heard from. Touch the gauge for its page |
 | Power, Current, Voltage | L1, L2 and L3 as gauges, or as a graph of the last 10 minutes (Gauges/Graph at the bottom). Touch a gauge for its page |
 | All | All 26 readings. Touch one for its page |
 | Info | Time, Wi-Fi, MQTT, number of events received, SD card, backlight, Wi-Fi setup and touch calibration |
@@ -132,9 +134,11 @@ A default calibration (from the LilyGO examples) is used until the screen has be
 | File | |
 | --- | --- |
 | [main/main.c](main/main.c) | Start: logo, SD card, settings, logging, Wi-Fi, then the main screen |
-| [main/energy.c](main/energy.c) | The readings (names, units, gauge ranges and zones), the VSCP JSON event parser, latest values and the in-memory history |
+| [main/energy.c](main/energy.c) | The readings (names, units, gauge ranges and zones), what is used from an event, latest values and the in-memory history |
 | [main/datalog.c](main/datalog.c) | SD card, the CSV log, reading the history, energy used today |
-| [main/net.c](main/net.c) | Wi-Fi, SNTP and MQTT |
+| [main/net.c](main/net.c) | Wi-Fi and SNTP |
+| [main/source.c](main/source.c) | The event source: MQTT, VSCP multicast or UDP, or a VSCP websocket server (ws1, ws2) |
+| [main/vscp_frame.c](main/vscp_frame.c) | VSCP binary frames (multicast, UDP): AES, HMAC, CRC |
 | [main/ui.c](main/ui.c) | The screens (LVGL 9) |
 | [main/display.c](main/display.c) | ST7789 on the Intel 8080 bus, backlight, LVGL port |
 | [main/touch.c](main/touch.c) | XPT2046 touch controller and calibration |

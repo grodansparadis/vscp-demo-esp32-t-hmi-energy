@@ -34,6 +34,7 @@
 #include "display.h"
 #include "energy.h"
 #include "net.h"
+#include "source.h"
 #include "touch.h"
 #include "ui.h"
 
@@ -67,6 +68,12 @@ app_main(void)
   // Settings (SD card config.json overrides menuconfig), logging, network
   bool sd = datalog_mount();
   config_load(sd);
+  energy_set_alarm_hysteresis(g_config.alarm_hysteresis / 100);
+  energy_set_alarm(CH_POWER_OUT, g_config.alarm_power);
+  for (int i = 0; i < 3; i++) {
+    energy_set_alarm(CH_POWER_OUT_L1 + i, g_config.alarm_phase_power);
+    energy_set_alarm(CH_CURRENT_L1 + i, g_config.alarm_phase_current);
+  }
   datalog_start();
   net_start();
 
@@ -110,9 +117,11 @@ app_main(void)
     float today = NAN;
     datalog_today(CH_ENERGY_OUT, &today);
     energy_format(CH_POWER_OUT, power, sizeof(power), true);
-    ESP_LOGI(TAG, "%lu meter events, power out %s, today %.2f kWh, Wi-Fi %s, MQTT %s, SD: %s, free heap %lu (internal %lu)",
-             (unsigned long) energy_event_count(), power, (double) today, net_wifi_connected() ? "up" : "down",
-             net_mqtt_connected() ? "up" : "down", sd_status, (unsigned long) esp_get_free_heap_size(),
+    char last[40];
+    energy_format_when(energy_last_us(-1), last, sizeof(last));
+    ESP_LOGI(TAG, "%lu meter events (%lu in all, last from the meter %s), power out %s, today %.2f kWh, Wi-Fi %s, %s %s, SD: %s, free heap %lu (internal %lu)",
+             (unsigned long) energy_event_count(), (unsigned long) source_event_count(), last, power, (double) today,
+             net_wifi_connected() ? "up" : "down", source_name(), source_connected() ? "up" : "down", sd_status, (unsigned long) esp_get_free_heap_size(),
              (unsigned long) heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
   }
 }

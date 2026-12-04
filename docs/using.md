@@ -2,7 +2,7 @@
 
 ![Splash](images/splash.png)
 
-At startup the VSCP logo is shown for five seconds while the board connects to Wi-Fi and the MQTT broker. Then the main screen with six tabs is shown. Touch a tab, or swipe left and right, to change page.
+At startup the VSCP logo is shown for five seconds while the board connects to Wi-Fi and the MQTT broker (or another [event source](settings.md#event-source)). Then the main screen with six tabs is shown. Touch a tab, or swipe left and right, to change page.
 
 A value that has not been received in the last 60 seconds is shown as `--`, and its gauge has no needle.
 
@@ -17,6 +17,7 @@ A value that has not been received in the last 60 seconds is shown as `--`, and 
 | Meter reading | Active energy out, the total on the meter |
 | Power in (export) | Active power in, the power sent to the grid (solar panels) |
 | L1, L2, L3 | Active power out of each phase |
+| Updated | When the last reading came from the meter, for example *13:45:12* or *13:40:02 (5 min ago)*; *never* if nothing has come since the display was started |
 
 ## Power, Current and Voltage
 
@@ -46,7 +47,7 @@ All 26 readings of the meter (see [the readings](events.md#the-readings)). Scrol
 
 ![Gauge](images/detail_gauge.png) ![Voltage](images/detail_voltage.png)
 
-The name and [OBIS code](https://en.wikipedia.org/wiki/IEC_62056) of the reading are at the top, and the value is at the top right. Touch the arrow (or press BOOT) to go back. The buttons at the bottom choose what is shown:
+The name and [OBIS code](https://en.wikipedia.org/wiki/IEC_62056) of the reading are at the top, with the time the reading last came, and the value is at the top right. Touch the arrow (or press BOOT) to go back. The buttons at the bottom choose what is shown:
 
 | Button | |
 | --- | --- |
@@ -58,11 +59,24 @@ The name and [OBIS code](https://en.wikipedia.org/wiki/IEC_62056) of the reading
 
 The graphs scale themselves to the values; the lowest and highest value are shown in the corners. Gaps are times without values (the display was off, or no events arrived).
 
+## Alarms
+
+![Alarm](images/alarm.png)
+
+Alarm levels can be set for the active power out (total), the power of each phase and the current of each phase ([settings](settings.md#all-settings)). They are off unless set. While a value is over its level:
+
+- a red frame blinks round the screen (on the main screen and a reading's page)
+- the value is white on red wherever it is shown (gauges, the phase list on the first page, the graph legend, the All list and the reading's page), and the gauge's needle is red
+- the info page lists the values over their level, for example *Current L2 6.6 A (over 5.0)*
+- the log says `ui: Alarm: ...` when it starts and `ui: Alarm over` when it ends
+
+The alarm ends when the value has fallen the hysteresis (5 % by default) below the level, so a value close to the level does not make it blink on and off. A value that has not come for 60 seconds is never in alarm.
+
 ## Info
 
 ![Info](images/info.png)
 
-The time (set from the internet with SNTP), the Wi-Fi network, IP address and signal, the MQTT broker and topic, the number of meter events received, and the SD card: free space, rows logged since the display was started and the file written to. Scroll down for:
+The time (set from the internet with SNTP), the Wi-Fi network, IP address and signal, the event source (by default the MQTT broker and topic) and whether it is connected, the number of VSCP events received and how many of them were from the meter, with the time of the last of each, and the SD card: free space, rows logged since the display was started and the file written to. Scroll down for:
 
 - **Brightness**: the backlight. It is saved and used at the next start
 - **Wi-Fi setup**: choose the Wi-Fi network, see below

@@ -14,7 +14,7 @@ The file starts at address 0 and also overwrites the saved settings (Wi-Fi netwo
 
 ## Install ESP-IDF
 
-The firmware is built with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/) 6.0 or later. Follow Espressif's guide for your system, then open a terminal where ESP-IDF is set up (`. $IDF_PATH/export.sh`). LVGL, the LVGL port, the MQTT client and cJSON are downloaded from the ESP component registry the first time the project is built.
+The firmware is built with [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/get-started/) 6.0 or later. Follow Espressif's guide for your system, then open a terminal where ESP-IDF is set up (`. $IDF_PATH/export.sh`). LVGL, the LVGL port, the MQTT and websocket clients and cJSON are downloaded from the ESP component registry the first time the project is built.
 
 ## Build
 
@@ -56,10 +56,10 @@ The VSCP logo is shown for five seconds while the board connects. The monitor sh
 ```
 I (885) display: LCD 320x240
 I (1071) datalog: SD card SD32G, 29819 MB
-I (1083) config: Wi-Fi 'my-network', MQTT mqtt://mqtt.vscp.org:1883 topic vscp/#, log every 60 s
+I (1083) config: Wi-Fi 'my-network', events from mqtt, log every 60 s
 I (2610) net: Got IP address 192.168.1.130
-I (2926) net: MQTT connected, subscribing to vscp/#
-I (36565) main: 911 meter events, power out 6.01 kW, today 0.49 kWh, Wi-Fi up, MQTT up, SD: ...
+I (2926) source: MQTT connected, subscribing to vscp/#
+I (36565) main: 911 meter events (1811 in all), power out 6.01 kW, today 0.49 kWh, Wi-Fi up, MQTT up, SD: ...
 ```
 
 A status line like the last one is written every 30 seconds. The meter on the demo server sends all 26 readings every second, so the number of events grows by about 26 a second.

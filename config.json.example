@@ -1,12 +1,26 @@
 {
   "wifi_ssid": "ssid",
   "wifi_password": "password",
+  "source": "mqtt",
   "mqtt_uri": "mqtt://mqtt.vscp.org:1883",
   "mqtt_user": "vscp",
   "mqtt_password": "secret",
   "mqtt_topic": "vscp/#",
+  "multicast_group": "224.0.23.158",
+  "multicast_port": 9598,
+  "udp_port": 33333,
+  "frame_key": "",
+  "frame_hmac_key": "",
+  "ws_uri": "ws://192.168.1.7:8884",
+  "ws_user": "admin",
+  "ws_password": "secret",
+  "ws_key": "2DBB079A38985AF00EBEEFE22F9FFA0E",
   "guid": "25:00:00:00:00:00:00:00:00:00:00:00:08:0D",
   "timezone": "CET-1CEST,M3.5.0,M10.5.0/3",
   "sntp_server": "pool.ntp.org",
-  "log_interval": 60
+  "log_interval": 60,
+  "alarm_power_w": 0,
+  "alarm_phase_power_w": 0,
+  "alarm_phase_current_a": 0,
+  "alarm_hysteresis_pct": 5
 }

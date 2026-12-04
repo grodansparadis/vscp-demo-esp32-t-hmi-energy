@@ -26,6 +26,7 @@
 
 #include <driver/gpio.h>
 #include <esp_app_desc.h>
+#include <esp_log.h>
 #include <nvs.h>
 
 #include "board.h"
@@ -46,6 +47,9 @@ extern const uint32_t vscp_logo_background;
 #define COLOR_DIM    0x8A949E
 #define COLOR_ARC    0x3A444F
 #define COLOR_SERIES 0x6FADCF
+#define COLOR_ALARM  0xE53935
+
+static const char *TAG = "ui";
 
 static const uint32_t phase_colors[3] = { 0xFF9F40, 0x4BC0C0, 0xC86DD7 };
 
@@ -70,6 +74,23 @@ label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text)
   lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
   lv_label_set_text(l, text);
   return l;
+}
+
+// A value over its alarm level: white on red (LV_STATE_USER_1)
+static void
+alarm_prepare(lv_obj_t *lbl)
+{
+  lv_obj_set_style_bg_color(lbl, lv_color_hex(COLOR_ALARM), LV_STATE_USER_1);
+  lv_obj_set_style_bg_opa(lbl, LV_OPA_COVER, LV_STATE_USER_1);
+  lv_obj_set_style_text_color(lbl, lv_color_hex(0xFFFFFF), LV_STATE_USER_1);
+  lv_obj_set_style_radius(lbl, 3, 0);
+  lv_obj_set_style_pad_hor(lbl, 3, 0);
+}
+
+static void
+alarm_mark(lv_obj_t *lbl, int ch)
+{
+  lv_obj_set_state(lbl, LV_STATE_USER_1, energy_alarm(ch));
 }
 
 static lv_obj_t *
@@ -209,6 +230,7 @@ gauge_create(lv_obj_t *parent, int ch, int32_t size, bool clickable)
 
   // Value in the open part at the bottom
   g->value = label(s, big ? &lv_font_montserrat_28 : &lv_font_montserrat_14, COLOR_TEXT, "--");
+  alarm_prepare(g->value);
   lv_obj_align(g->value, LV_ALIGN_BOTTOM_MID, 0, big ? -14 : -2);
   if (big) {
     lv_obj_t *unit = label(s, &lv_font_montserrat_12, COLOR_DIM, c->unit);
@@ -237,6 +259,9 @@ gauge_update(gauge_t *g)
     lv_label_set_text(g->value, "--");
     lv_obj_add_flag(g->needle, LV_OBJ_FLAG_HIDDEN);
   }
+  bool alarm = energy_alarm(g->ch);
+  lv_obj_set_state(g->value, LV_STATE_USER_1, alarm);
+  lv_obj_set_style_line_color(g->needle, lv_color_hex(alarm ? COLOR_ALARM : 0xFFFFFF), 0);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -377,7 +402,9 @@ typedef struct {
 static group_t s_groups[3]; // Power, Current, Voltage
 
 static lv_obj_t *s_all_values[ENERGY_CHANNELS];
-static lv_obj_t *s_info_net, *s_info_sd, *s_info_time;
+static lv_obj_t *s_info_net, *s_info_sd, *s_info_time, *s_info_alarm;
+
+static lv_obj_t *s_updated_lbl; // When the meter was last heard from
 
 static void
 build_total(lv_obj_t *tab)
@@ -399,7 +426,9 @@ build_total(lv_obj_t *tab)
   s_export_lbl = label(col, &lv_font_montserrat_14, COLOR_TEXT, "--");
   for (int i = 0; i < 3; i++) {
     s_phase_lbl[i] = label(col, &lv_font_montserrat_12, phase_colors[i], "");
+    alarm_prepare(s_phase_lbl[i]);
   }
+  s_updated_lbl = label(col, &lv_font_montserrat_10, COLOR_DIM, "");
 }
 
 static void
@@ -426,7 +455,11 @@ update_total(void)
   for (int i = 0; i < 3; i++) {
     energy_format(CH_POWER_OUT_L1 + i, buf, sizeof(buf), true);
     lv_label_set_text_fmt(s_phase_lbl[i], "L%d  %s", i + 1, buf);
+    alarm_mark(s_phase_lbl[i], CH_POWER_OUT_L1 + i);
   }
+  char when[40];
+  energy_format_when(energy_last_us(-1), when, sizeof(when));
+  lv_label_set_text_fmt(s_updated_lbl, "Updated %s", when);
 }
 
 static void
@@ -489,6 +522,7 @@ build_group(lv_obj_t *tab, group_t *g, int first_ch)
   lv_label_set_text(g->chart.lbl_from, "-10 min");
   for (int i = 0; i < 3; i++) {
     g->legend[i] = label(g->chart_box, &lv_font_montserrat_12, phase_colors[i], "");
+    alarm_prepare(g->legend[i]);
     lv_obj_align(g->legend[i], LV_ALIGN_BOTTOM_LEFT, 54 + i * 76, 0);
   }
   lv_obj_add_flag(g->chart_box, LV_OBJ_FLAG_HIDDEN);
@@ -513,6 +547,7 @@ update_group(group_t *g, bool new_sample)
     if (g->show_chart) {
       energy_format(g->ch[i], buf, sizeof(buf), false);
       lv_label_set_text_fmt(g->legend[i], "L%d %s", i + 1, buf);
+      alarm_mark(g->legend[i], g->ch[i]);
     }
     else {
       gauge_update(g->gauge[i]);
@@ -542,6 +577,7 @@ build_all(lv_obj_t *tab)
     lv_obj_t *name = label(row, &lv_font_montserrat_12, COLOR_DIM, energy_channels[ch].name);
     lv_obj_align(name, LV_ALIGN_LEFT_MID, 0, 0);
     s_all_values[ch] = label(row, &lv_font_montserrat_14, COLOR_TEXT, "--");
+    alarm_prepare(s_all_values[ch]);
     lv_obj_align(s_all_values[ch], LV_ALIGN_RIGHT_MID, 0, 0);
   }
 }
@@ -553,6 +589,7 @@ update_all(void)
   for (int ch = 0; ch < ENERGY_CHANNELS; ch++) {
     energy_format(ch, buf, sizeof(buf), true);
     lv_label_set_text(s_all_values[ch], buf);
+    alarm_mark(s_all_values[ch], ch);
   }
 }
 
@@ -604,7 +641,11 @@ build_info(lv_obj_t *tab)
   lv_obj_set_flex_flow(tab, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(tab, 6, 0);
 
-  s_info_time = label(tab, &lv_font_montserrat_14, COLOR_TEXT, "");
+  s_info_time  = label(tab, &lv_font_montserrat_14, COLOR_TEXT, "");
+  s_info_alarm = label(tab, &lv_font_montserrat_12, COLOR_TEXT, "");
+  alarm_prepare(s_info_alarm);
+  lv_obj_add_state(s_info_alarm, LV_STATE_USER_1);
+  lv_obj_add_flag(s_info_alarm, LV_OBJ_FLAG_HIDDEN);
   s_info_net  = label(tab, &lv_font_montserrat_12, COLOR_TEXT, "");
   lv_label_set_long_mode(s_info_net, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(s_info_net, LV_PCT(100));
@@ -639,7 +680,7 @@ build_info(lv_obj_t *tab)
 static void
 update_info(void)
 {
-  char buf[200];
+  char buf[360];
   time_t now = time(NULL);
   struct tm tm;
   localtime_r(&now, &tm);
@@ -650,6 +691,13 @@ update_info(void)
     strlcpy(buf, "Clock not set yet", sizeof(buf));
   }
   lv_label_set_text(s_info_time, buf);
+  if (energy_alarm_text(buf, sizeof(buf))) {
+    lv_label_set_text(s_info_alarm, buf);
+    lv_obj_remove_flag(s_info_alarm, LV_OBJ_FLAG_HIDDEN);
+  }
+  else {
+    lv_obj_add_flag(s_info_alarm, LV_OBJ_FLAG_HIDDEN);
+  }
   net_status(buf, sizeof(buf));
   lv_label_set_text(s_info_net, buf);
   datalog_status(buf, sizeof(buf));
@@ -683,6 +731,7 @@ static struct {
   uint32_t hist_id;
   uint32_t hist_ticks;
   lv_obj_t *modes; // Gauge/10 min/... buttons
+  lv_obj_t *obis;  // OBIS code and when the reading came
 } s_det;
 
 static void
@@ -777,6 +826,10 @@ update_detail(bool new_sample)
   char buf[32];
   energy_format(s_det.ch, buf, sizeof(buf), true);
   lv_label_set_text(s_det.value, buf);
+  alarm_mark(s_det.value, s_det.ch);
+  char when[40];
+  energy_format_when(energy_last_us(s_det.ch), when, sizeof(when));
+  lv_label_set_text_fmt(s_det.obis, "%s   %s", energy_channels[s_det.ch].obis, when);
   if (s_det.mode == 0) {
     if (s_det.gauge) {
       gauge_update(s_det.gauge);
@@ -821,9 +874,10 @@ open_detail(int ch)
   lv_obj_set_width(title, 150); // Room for the value on the right
   lv_label_set_long_mode(title, LV_LABEL_LONG_SCROLL_CIRCULAR);
   lv_obj_align(title, LV_ALIGN_TOP_LEFT, 52, 2);
-  lv_obj_t *obis = label(scr, &lv_font_montserrat_10, COLOR_DIM, c->obis);
-  lv_obj_align(obis, LV_ALIGN_TOP_LEFT, 52, 19);
+  s_det.obis = label(scr, &lv_font_montserrat_10, COLOR_DIM, c->obis);
+  lv_obj_align(s_det.obis, LV_ALIGN_TOP_LEFT, 52, 19);
   s_det.value = label(scr, &lv_font_montserrat_14, COLOR_TEXT, "--");
+  alarm_prepare(s_det.value);
   lv_obj_align(s_det.value, LV_ALIGN_TOP_RIGHT, -4, 8);
 
   // Body
@@ -874,9 +928,41 @@ open_detail(int ch)
 ///////////////////////////////////////////////////////////////////////////////
 // Updates and buttons
 
+static lv_obj_t *s_alarm_frame; // Red frame round the screen while a value is over its alarm level
+
+// Show the alarm frame (blinking) on the main screen and a reading's page, and log when it starts and ends
+static void
+update_alarm(void)
+{
+  static int last_n;
+  static bool blink;
+  char text[256];
+  int n = energy_alarm_text(text, sizeof(text));
+  if (n && !last_n) {
+    ESP_LOGW(TAG, "Alarm: %s", text);
+  }
+  else if (!n && last_n) {
+    ESP_LOGI(TAG, "Alarm over");
+  }
+  last_n = n;
+
+  lv_obj_t *scr = lv_screen_active();
+  if (n && (scr == s_main || (s_det.scr && scr == s_det.scr))) {
+    blink = !blink;
+    lv_obj_set_style_border_opa(s_alarm_frame, blink ? LV_OPA_COVER : LV_OPA_40, 0);
+    lv_obj_remove_flag(s_alarm_frame, LV_OBJ_FLAG_HIDDEN);
+  }
+  else {
+    lv_obj_add_flag(s_alarm_frame, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 static void
 update_timer_cb(lv_timer_t *t)
 {
+  if (t) {
+    update_alarm();
+  }
   static int64_t last_sample;
   int64_t sample  = (int64_t) time(NULL) / ENERGY_RING_PERIOD_S;
   bool new_sample = sample != last_sample;
@@ -973,6 +1059,13 @@ build_main(void)
     .pull_up_en   = GPIO_PULLUP_ENABLE,
   };
   gpio_config(&io);
+
+  s_alarm_frame = box(lv_layer_top());
+  lv_obj_set_size(s_alarm_frame, BOARD_LCD_H_RES, BOARD_LCD_V_RES);
+  lv_obj_set_style_border_color(s_alarm_frame, lv_color_hex(COLOR_ALARM), 0);
+  lv_obj_set_style_border_width(s_alarm_frame, 4, 0);
+  lv_obj_remove_flag(s_alarm_frame, LV_OBJ_FLAG_CLICKABLE); // Touches go through
+  lv_obj_add_flag(s_alarm_frame, LV_OBJ_FLAG_HIDDEN);
 
   lv_timer_create(update_timer_cb, UPDATE_MS, NULL);
   lv_timer_create(button_timer_cb, 50, NULL);

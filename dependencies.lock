@@ -23,6 +23,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 2.9.2
+  espressif/esp_websocket_client:
+    component_hash: dc00233af846f3a744ada283a300e0d586040aadc3ee67361645ecdce4523672
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.8.0
   espressif/mqtt:
     component_hash: fb18bc3b65aa8c94693a9811ffc322cca8a65d92d5ec84983d3e385080e3969c
     dependencies:
@@ -47,9 +57,10 @@ dependencies:
 direct_dependencies:
 - espressif/cjson
 - espressif/esp_lvgl_port
+- espressif/esp_websocket_client
 - espressif/mqtt
 - idf
 - lvgl/lvgl
-manifest_hash: 5925b7e3797e9d4e86cf346d898d068064703aef16c3c591ab9beb51a0bd8fc8
+manifest_hash: 42013a54ed07c74b4cca0a43d07416f3faff702a69f60d754b6c12233209e714
 target: esp32s3
 version: 3.0.0

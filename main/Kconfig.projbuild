@@ -12,6 +12,34 @@ menu "VSCP Energy Display"
             default ""
     endmenu
 
+    choice ENERGY_SOURCE
+        prompt "Where the VSCP events come from"
+        default ENERGY_SOURCE_MQTT
+        help
+            The meter events can be received from an MQTT broker (the VSCP demo
+            server), VSCP multicast or UDP on the local network, or a VSCP
+            websocket server (ws1 or ws2).
+
+        config ENERGY_SOURCE_MQTT
+            bool "MQTT"
+        config ENERGY_SOURCE_MULTICAST
+            bool "VSCP multicast"
+        config ENERGY_SOURCE_UDP
+            bool "VSCP UDP"
+        config ENERGY_SOURCE_WS1
+            bool "VSCP websocket ws1"
+        config ENERGY_SOURCE_WS2
+            bool "VSCP websocket ws2"
+    endchoice
+
+    config ENERGY_SOURCE
+        string
+        default "mqtt" if ENERGY_SOURCE_MQTT
+        default "multicast" if ENERGY_SOURCE_MULTICAST
+        default "udp" if ENERGY_SOURCE_UDP
+        default "ws1" if ENERGY_SOURCE_WS1
+        default "ws2" if ENERGY_SOURCE_WS2
+
     menu "MQTT"
         config ENERGY_MQTT_URI
             string "Broker URI"
@@ -33,6 +61,69 @@ menu "VSCP Energy Display"
             help
                 Topic with VSCP JSON events. Events from other nodes are ignored.
 
+    endmenu
+
+    menu "VSCP multicast and UDP"
+        config ENERGY_MULTICAST_GROUP
+            string "Multicast group"
+            default "224.0.23.158"
+            help
+                224.0.23.158 is the VSCP multicast address. The vscpl2drv-multicast
+                driver uses 239.192.0.1 by default.
+
+        config ENERGY_MULTICAST_PORT
+            int "Multicast port"
+            range 1 65535
+            default 9598
+
+        config ENERGY_UDP_PORT
+            int "UDP port"
+            range 1 65535
+            default 33333
+            help
+                Port the display listens on for VSCP UDP frames (sent to its address
+                or as broadcast).
+
+        config ENERGY_FRAME_KEY
+            string "Encryption key (hex)"
+            default ""
+            help
+                AES-128, -192 or -256 key as 32, 48 or 64 hex digits, the same as
+                the sender's. Empty: only unencrypted frames are accepted.
+
+        config ENERGY_FRAME_HMAC_KEY
+            string "HMAC key (hex)"
+            default ""
+            help
+                HMAC-SHA256 key as 64 hex digits. When set, only authenticated
+                frames are accepted (needs an encryption key).
+    endmenu
+
+    menu "VSCP websocket"
+        config ENERGY_WS_URI
+            string "Server URI"
+            default ""
+            help
+                ws://host:8884 or wss://host:8884. /ws1 or /ws2 is added if no
+                path is given.
+
+        config ENERGY_WS_USER
+            string "User"
+            default "admin"
+
+        config ENERGY_WS_PASSWORD
+            string "Password"
+            default "secret"
+
+        config ENERGY_WS_KEY
+            string "Server key (vscpkey, hex)"
+            default "2DBB079A38985AF00EBEEFE22F9FFA0E"
+            help
+                The AES-128 key the login is encrypted with: the first 32 hex digits
+                of the server's key file. The default is the key that comes with VSCP.
+    endmenu
+
+    menu "Meter"
         config ENERGY_GUID
             string "GUID of the energy meter driver"
             default "25:00:00:00:00:00:00:00:00:00:00:00:08:0D"
@@ -54,6 +145,34 @@ menu "VSCP Energy Display"
             int "Seconds between rows in the SD card log"
             range 10 3600
             default 60
+    endmenu
+
+    menu "Alarm levels"
+        comment "The screen is highlighted when a value is over its level. 0 = no alarm"
+
+        config ENERGY_ALARM_POWER
+            int "Active power out (total), W"
+            range 0 100000
+            default 0
+
+        config ENERGY_ALARM_PHASE_POWER
+            int "Active power out of each phase L1-L3, W"
+            range 0 100000
+            default 0
+
+        config ENERGY_ALARM_PHASE_CURRENT
+            int "Current of each phase L1-L3, A"
+            range 0 1000
+            default 0
+
+        config ENERGY_ALARM_HYSTERESIS
+            int "Hysteresis, percent of the level"
+            range 0 50
+            default 5
+            help
+                An alarm starts when the value goes over its level, and ends when it falls
+                this many percent below the level. With a level of 16 A and 5 %, the alarm
+                starts above 16 A and ends below 15.2 A. 0 = no hysteresis.
     endmenu
 
     config ENERGY_SPLASH_TIME

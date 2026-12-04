@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <cJSON.h>
 #include <esp_heap_caps.h>
@@ -108,6 +109,7 @@ typedef struct {
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static reading_t s_readings[ENERGY_CHANNELS];
 static uint32_t s_event_count;
+static int64_t s_last_us; // Last reading from the meter (esp_timer)
 
 // In-memory history, s_ring[point][ch], in the unit of the event
 static float (*s_ring)[ENERGY_CHANNELS];
@@ -139,6 +141,7 @@ energy_set(int ch, float value)
   taskENTER_CRITICAL(&s_lock);
   s_readings[ch].value   = value;
   s_readings[ch].time_us = now;
+  s_last_us              = now;
   s_event_count++;
   taskEXIT_CRITICAL(&s_lock);
 }
@@ -184,6 +187,115 @@ energy_format(int ch, char *buf, size_t size, bool with_unit)
   }
   else {
     snprintf(buf, size, "%.*f", c->decimals, v);
+  }
+}
+
+static float s_alarm[ENERGY_CHANNELS];  // Alarm levels, raw unit, 0 = off
+static bool s_in_alarm[ENERGY_CHANNELS]; // Alarm state (used from the LVGL task only)
+static float s_hysteresis = 0.05f;       // Part of the level the value must fall below it to end an alarm
+
+void
+energy_set_alarm_hysteresis(float fraction)
+{
+  if (isfinite(fraction) && fraction >= 0 && fraction < 1) {
+    s_hysteresis = fraction;
+  }
+}
+
+void
+energy_set_alarm(int ch, float level)
+{
+  if (ch >= 0 && ch < ENERGY_CHANNELS) {
+    s_alarm[ch] = (isfinite(level) && level > 0) ? level : 0;
+  }
+}
+
+float
+energy_alarm_level(int ch)
+{
+  return (ch >= 0 && ch < ENERGY_CHANNELS) ? s_alarm[ch] : 0;
+}
+
+bool
+energy_alarm(int ch)
+{
+  float v;
+  if (ch < 0 || ch >= ENERGY_CHANNELS) {
+    return false;
+  }
+  if (s_alarm[ch] <= 0 || !energy_get_raw(ch, &v)) {
+    s_in_alarm[ch] = false; // Off, or no fresh value
+  }
+  else if (v > s_alarm[ch]) {
+    s_in_alarm[ch] = true;
+  }
+  else if (v < s_alarm[ch] * (1 - s_hysteresis)) {
+    s_in_alarm[ch] = false;
+  }
+  // Between the two: no change
+  return s_in_alarm[ch];
+}
+
+int
+energy_alarm_text(char *buf, size_t size)
+{
+  int n = 0, pos = 0;
+  if (size) {
+    buf[0] = 0;
+  }
+  for (int ch = 0; ch < ENERGY_CHANNELS; ch++) {
+    if (!energy_alarm(ch)) {
+      continue;
+    }
+    const energy_channel_t *c = &energy_channels[ch];
+    char v[24];
+    energy_format(ch, v, sizeof(v), true);
+    if (pos < (int) size) {
+      pos += snprintf(buf + pos, size - pos, "%s%s %s (over %.*f)", n ? "\n" : "", c->short_name, v, c->decimals,
+                      (double) (s_alarm[ch] * c->scale));
+    }
+    n++;
+  }
+  return n;
+}
+
+int64_t
+energy_last_us(int ch)
+{
+  taskENTER_CRITICAL(&s_lock);
+  int64_t t = (ch >= 0 && ch < ENERGY_CHANNELS) ? s_readings[ch].time_us : s_last_us;
+  taskEXIT_CRITICAL(&s_lock);
+  return t;
+}
+
+void
+energy_format_when(int64_t time_us, char *buf, size_t size)
+{
+  if (!time_us) {
+    snprintf(buf, size, "never");
+    return;
+  }
+  int64_t age = (esp_timer_get_time() - time_us) / 1000000;
+  char ago[24];
+  if (age < 120) {
+    snprintf(ago, sizeof(ago), "%d s ago", (int) age);
+  }
+  else if (age < 2 * 3600) {
+    snprintf(ago, sizeof(ago), "%d min ago", (int) (age / 60));
+  }
+  else {
+    snprintf(ago, sizeof(ago), "%d h ago", (int) (age / 3600));
+  }
+  time_t wall = time(NULL) - (time_t) age;
+  if (wall > 1700000000) { // The clock is set
+    struct tm tm;
+    localtime_r(&wall, &tm);
+    char hms[12];
+    strftime(hms, sizeof(hms), "%H:%M:%S", &tm);
+    snprintf(buf, size, age < 3 ? "%s" : "%s (%s)", hms, ago);
+  }
+  else {
+    snprintf(buf, size, "%s", ago);
   }
 }
 
@@ -254,26 +366,17 @@ get_item(const cJSON *root, const char *key, const char *alt)
 // Value of a CLASS2.MEASUREMENT_STR (index, zone, subzone, unit, string)
 // or CLASS2.MEASUREMENT_FLOAT (index, zone, subzone, unit, 8-byte double MSB first)
 static bool
-value_from_data(int vscp_class, const cJSON *data, float *value)
+value_from_bytes(int vscp_class, const uint8_t *bytes, size_t n, float *value)
 {
-  if (!cJSON_IsArray(data)) {
-    return false;
-  }
-  int n = cJSON_GetArraySize(data);
   if (n <= 4) {
     return false;
   }
-  uint8_t bytes[64];
-  if (n > (int) sizeof(bytes)) {
-    n = sizeof(bytes);
+  if (n > 64) {
+    n = 64;
   }
-  for (int i = 0; i < n; i++) {
-    bytes[i] = (uint8_t) cJSON_GetArrayItem(data, i)->valueint;
-  }
-
   if (vscp_class == VSCP_CLASS2_MEASUREMENT_STR) {
     char str[64];
-    int len = n - 4;
+    size_t len = n - 4;
     memcpy(str, bytes + 4, len);
     str[len] = '\0';
     char *end;
@@ -293,24 +396,57 @@ value_from_data(int vscp_class, const cJSON *data, float *value)
   return false;
 }
 
-int
-energy_handle_json(const char *json, size_t len)
+static bool
+value_from_data(int vscp_class, const cJSON *data, float *value)
 {
-  cJSON *root = cJSON_ParseWithLength(json, len);
-  if (!root) {
+  if (!cJSON_IsArray(data)) {
+    return false;
+  }
+  int n = cJSON_GetArraySize(data);
+  uint8_t bytes[64];
+  if (n > (int) sizeof(bytes)) {
+    n = sizeof(bytes);
+  }
+  for (int i = 0; i < n; i++) {
+    bytes[i] = (uint8_t) cJSON_GetArrayItem(data, i)->valueint;
+  }
+  return value_from_bytes(vscp_class, bytes, n, value);
+}
+
+// The reading (0-25) of an event from the meter, or -1
+static int
+meter_channel(int vscp_class, const uint8_t *guid)
+{
+  if ((vscp_class == VSCP_CLASS2_MEASUREMENT_STR || vscp_class == VSCP_CLASS2_MEASUREMENT_FLOAT) &&
+      0 == memcmp(guid, g_config.guid, ENERGY_GUID_MATCH_LEN) && guid[14] == 0 && guid[15] < ENERGY_CHANNELS) {
+    return guid[15];
+  }
+  return -1;
+}
+
+int
+energy_handle_event(int vscp_class, const uint8_t *guid, const uint8_t *data, size_t len)
+{
+  int ch = meter_channel(vscp_class, guid);
+  float value;
+  if (ch < 0 || !value_from_bytes(vscp_class, data, len, &value)) {
     return -1;
   }
+  energy_set(ch, value);
+  return ch;
+}
 
-  int ch                = -1;
-  const cJSON *jclass   = get_item(root, "vscpClass", "class");
-  const cJSON *jguid    = get_item(root, "vscpGuid", "guid");
-  int vscp_class        = cJSON_IsNumber(jclass) ? jclass->valueint : -1;
+int
+energy_handle_json_event(const cJSON *root)
+{
+  int ch              = -1;
+  const cJSON *jclass = get_item(root, "vscpClass", "class");
+  const cJSON *jguid  = get_item(root, "vscpGuid", "guid");
+  int vscp_class      = cJSON_IsNumber(jclass) ? jclass->valueint : -1;
   uint8_t guid[16];
 
-  if ((vscp_class == VSCP_CLASS2_MEASUREMENT_STR || vscp_class == VSCP_CLASS2_MEASUREMENT_FLOAT) &&
-      cJSON_IsString(jguid) && config_parse_guid(jguid->valuestring, guid) == 16 &&
-      0 == memcmp(guid, g_config.guid, ENERGY_GUID_MATCH_LEN) && guid[14] == 0 &&
-      guid[15] < ENERGY_CHANNELS) {
+  if (cJSON_IsString(jguid) && config_parse_guid(jguid->valuestring, guid) == 16 &&
+      meter_channel(vscp_class, guid) >= 0) {
 
     float value;
     bool ok                  = false;
@@ -328,7 +464,17 @@ energy_handle_json(const char *json, size_t len)
       energy_set(ch, value);
     }
   }
+  return ch;
+}
 
+int
+energy_handle_json(const char *json, size_t len)
+{
+  cJSON *root = cJSON_ParseWithLength(json, len);
+  if (!root) {
+    return -1;
+  }
+  int ch = energy_handle_json_event(root);
   cJSON_Delete(root);
   return ch;
 }

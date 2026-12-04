@@ -63,16 +63,18 @@ All readings are [CLASS2.MEASUREMENT_STR](https://grodansparadis.github.io/vscp-
 
 The display finds the reading from the GUID, not from the class and type, so it does not depend on the type and unit in the event.
 
+The same events can also come by [VSCP multicast, UDP or websocket](settings.md#event-source), from a VSCP daemon on your own network.
+
 ## How an event is read
 
-An MQTT message is used if it is a VSCP event in JSON and
+An event is used if
 
 - the class is 1040 (CLASS2.MEASUREMENT_STR) or 1060 (CLASS2.MEASUREMENT_FLOAT)
 - the first 14 bytes of the GUID are the [GUID setting](settings.md), byte 15 is 0 and byte 16 is 0-25
 
-Everything else on the topic is ignored. The value is taken from `measurement.value` if the event has it (as on the demo server). If not, it is decoded from the event data: for CLASS2.MEASUREMENT_STR the data is sensor index, zone, subzone, unit and the value as a string; for CLASS2.MEASUREMENT_FLOAT it is sensor index, zone, subzone, unit and the value as an 8-byte double, MSB first.
+Everything else is counted (the info page shows all events and the meter's) and ignored. From MQTT and ws2 the event is JSON; the value is taken from `measurement.value` if the event has it (as on the demo server). If not, it is decoded from the event data: for CLASS2.MEASUREMENT_STR the data is sensor index, zone, subzone, unit and the value as a string; for CLASS2.MEASUREMENT_FLOAT it is sensor index, zone, subzone, unit and the value as an 8-byte double, MSB first.
 
-Both key styles of VSCP JSON are read, so this event works too:
+From multicast, UDP and ws1 the event has no `measurement` object, so the value is always decoded from the data. Both key styles of VSCP JSON are read, so this event works too:
 
 ```json
 {"vscpclass":1040,"vscptype":5,"guid":"25:00:00:00:00:00:00:00:00:00:00:00:08:0D:00:17","data":[23,0,5,0,49,48,46,54,0]}

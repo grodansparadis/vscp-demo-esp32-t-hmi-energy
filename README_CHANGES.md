@@ -7,6 +7,12 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- The VSCP events can come from VSCP multicast, VSCP UDP or a VSCP websocket server (ws1 or ws2) instead of MQTT (`source` setting). Multicast and UDP frames can be plain, AES-128/192/256 encrypted, or encrypted with HMAC-SHA256, as from vscpl2drv-multicast and vscpl2drv-udp; with a key set only encrypted frames are used. The websocket login is encrypted with the server key (vscpkey)
+- The info page and the status log show the event source, and all VSCP events received as well as the meter's
+- Shows when data was last received: *Updated* on the first page, the time of each reading on its page, and the last event (any, and from the meter) on the info page and in the status log
+- Alarm levels for the active power out, and the power and current of each phase (`alarm_power_w`, `alarm_phase_power_w`, `alarm_phase_current_a`, off by default), with hysteresis (`alarm_hysteresis_pct`, 5 %). A value over its level is shown white on red and a red frame blinks round the screen
+- Larger lwIP receive queues, so no UDP frames are lost when the meter's 26 readings arrive at once
+
 ## 1.0.0 - 2026-12-04
 
 - First version: energy display for the LilyGO T-HMI with the readings of the electricity meter on the VSCP demo server (Raspberry Pi 6, energy-p1 driver)
