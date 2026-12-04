@@ -63,7 +63,7 @@ The graphs scale themselves to the values; the lowest and highest value are show
 
 ![Alarm](images/alarm.png)
 
-Alarm levels can be set for the active power out (total), the power of each phase and the current of each phase ([settings](settings.md#all-settings)). They are off unless set. While a value is over its level:
+Alarm levels can be set for the active power out (total), the power of each phase and the current of each phase, on the display (Info page, **Settings**) or in `config.json` ([settings](settings.md#all-settings)). They are off unless set. While a value is over its level:
 
 - a red frame blinks round the screen (on the main screen and a reading's page)
 - the value is white on red wherever it is shown (gauges, the phase list on the first page, the graph legend, the All list and the reading's page), and the gauge's needle is red
@@ -80,6 +80,7 @@ The time (set from the internet with SNTP), the Wi-Fi network, IP address and si
 
 - **Brightness**: the backlight. It is saved and used at the next start
 - **Wi-Fi setup**: choose the Wi-Fi network, see below
+- **Settings**: alarm levels, event source, meter GUID, time zone, log interval, saved in `config.json` on the SD card (see [settings](settings.md#on-the-display))
 - **Calibrate touch**: see below
 - The firmware version and where the settings came from (built in, or `config.json` on the SD card, and if the Wi-Fi network was set on the screen)
 
@@ -95,9 +96,9 @@ Touch a network, type the password with the keyboard and touch ✓ (or ↵). The
 
 ![Connected](images/wifi_ok.png) ![Not connected](images/wifi_failed.png)
 
-If the board connects, the network is saved and used from now on, also after a restart. If it does not connect within about 10 seconds (25 if there is no answer at all), the reason is shown (for example *wrong password?*) and the network used before is connected again. **Try again** goes back to the password.
+If the board connects, the network is saved and used from now on, also after a restart: in `config.json` on the SD card, or in the board if there is no SD card. If it does not connect within about 10 seconds (25 if there is no answer at all), the reason is shown (for example *wrong password?*) and the network used before is connected again. **Try again** goes back to the password.
 
-**Forget the saved network**, at the end of the list, removes the network saved here. The network from `config.json` or the firmware is used again (see [settings](settings.md#wi-fi-network)).
+**Forget the saved network**, at the end of the list, is shown when the network was saved in the board (no SD card). It removes it, and the network from `config.json` or the firmware is used again (see [settings](settings.md#wi-fi-network)).
 
 The ESP32 only uses 2.4 GHz networks. WPA2 and WPA3 are supported; a password must have at least 8 characters.
 

@@ -34,6 +34,11 @@ void ui_show_calibration(void);
 void ui_show_wifi(void);
 
 /**
+ * @brief Show the settings screen (alarms, event source, time...). Back goes to the main screen.
+ */
+void ui_show_settings(void);
+
+/**
  * @brief Backlight in percent, saved in NVS
  */
 int ui_saved_brightness(void);

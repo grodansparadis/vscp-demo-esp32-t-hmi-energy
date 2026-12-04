@@ -78,9 +78,9 @@ The settings are in `idf.py menuconfig` under **VSCP Energy Display**:
 
 Local settings go in `sdkconfig.defaults.local`, which is not committed, so the Wi-Fi password stays on your computer. Delete `sdkconfig` (or run `idf.py reconfigure`) after changing it.
 
-The Wi-Fi network can also be chosen on the touch screen: Info page, **Wi-Fi setup** (shown at startup when no network is set). It lists the networks found; touch one and type the password. When the connection works the network is saved in NVS and overrides `config.json` and `menuconfig`, until **Forget the saved network** is touched. See [Wi-Fi setup](docs/using.md#wi-fi-setup).
+The Wi-Fi network can also be chosen on the touch screen: Info page, **Wi-Fi setup** (shown at startup when no network is set). It lists the networks found; touch one and type the password. When the connection works the network is written to `config.json` on the SD card (without an SD card it is saved in NVS and overrides `config.json` and `menuconfig`, until **Forget the saved network** is touched). See [Wi-Fi setup](docs/using.md#wi-fi-setup).
 
-The settings can also be changed without building: put a `config.json` file in the root of the SD card ([config.json.example](config.json.example)). Values in it override the built-in ones, and keys that are left out keep their built-in value. The info page shows where the settings came from.
+The settings can also be changed without building: put a `config.json` file in the root of the SD card ([config.json.example](config.json.example)). Values in it override the built-in ones, and keys that are left out keep their built-in value. The info page shows where the settings came from. **Settings** on the info page changes the alarm levels, the event source, the GUID, the time zone and the log interval on the display, and writes them to `config.json`, so all settings are in one file on the SD card.
 
 ```json
 {
@@ -119,7 +119,8 @@ python3 tools/plot_history.py /media/$USER/SDCARD/energy -r 20 -r 21 -r 22 --out
 | Total | Active power out (gauge), energy used today, meter reading, power in (export), power of each phase, and when the meter was last heard from. Touch the gauge for its page |
 | Power, Current, Voltage | L1, L2 and L3 as gauges, or as a graph of the last 10 minutes (Gauges/Graph at the bottom). Touch a gauge for its page |
 | All | All 26 readings. Touch one for its page |
-| Info | Time, Wi-Fi, MQTT, number of events received, SD card, backlight, Wi-Fi setup and touch calibration |
+| Info | Time, Wi-Fi, the event source, number of events received, SD card, backlight, Wi-Fi setup, settings and touch calibration |
+| Settings | Alarm levels, event source, GUID, time zone, SNTP server and log interval, written to `config.json` on the SD card |
 | Wi-Fi setup | The networks found, a keyboard for the password, and whether the connection worked |
 | A reading | Gauge (or the value, for the meter readings), and graphs of the last 10 minutes or hour (from memory, a point every 5 s), or 24 hours or 7 days (from the SD card log). Back with the arrow or a button |
 
@@ -142,7 +143,7 @@ A default calibration (from the LilyGO examples) is used until the screen has be
 | [main/ui.c](main/ui.c) | The screens (LVGL 9) |
 | [main/display.c](main/display.c) | ST7789 on the Intel 8080 bus, backlight, LVGL port |
 | [main/touch.c](main/touch.c) | XPT2046 touch controller and calibration |
-| [main/config.c](main/config.c) | Settings from menuconfig and `config.json` |
+| [main/config.c](main/config.c) | Settings from menuconfig and `config.json`, the settings on the Settings screen, writing `config.json` |
 | [main/logo.c](main/logo.c) | The VSCP logo, made with [tools/make_logo.py](tools/make_logo.py) from [images/vscp_logo_text_box.png](images/vscp_logo_text_box.png) |
 
 ## License

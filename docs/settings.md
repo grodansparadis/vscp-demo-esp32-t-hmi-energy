@@ -1,12 +1,19 @@
 # Settings
 
-The settings are built into the firmware (from `menuconfig`), and can be changed on the device with a `config.json` file on the SD card. The Wi-Fi network can also be chosen on the touch screen. The info page on the display shows which was used.
+The settings are built into the firmware (from `menuconfig`), and can be changed with a `config.json` file on the SD card: on a computer, or on the display with **Settings** on the info page, which writes the file. So all settings are in one file, which can be copied to another display. The info page shows where the settings came from.
+
+| Where | Changed with | Wins over |
+| --- | --- | --- |
+| `config.json` on the SD card | The **Settings** screen and **Wi-Fi setup** on the display, or any text editor | built in |
+| Built in | `menuconfig` or `sdkconfig.defaults.local`, then build and flash | |
+
+Only a Wi-Fi network chosen on the display without an SD card is saved in the board (NVS) instead, and then wins over both. The backlight and the touch calibration belong to the board and are always saved in it.
 
 ## Wi-Fi network
 
 There are three ways to set the Wi-Fi network. If more than one is used, the first in this list wins:
 
-1. **On the touch screen**: Info page, **Wi-Fi setup**. Choose a network and type the password (see [Wi-Fi setup](using.md#wi-fi-setup)). The network is saved in the board (NVS) when the connection works, and is kept when new firmware is flashed. **Forget the saved network** in the list goes back to the network from 2 or 3
+1. **On the touch screen**: Info page, **Wi-Fi setup**. Choose a network and type the password (see [Wi-Fi setup](using.md#wi-fi-setup)). When the connection works, the network is written to `config.json` (`wifi_ssid`, `wifi_password`) if there is an SD card. Without an SD card it is saved in the board (NVS), is kept when new firmware is flashed, and wins over 2 and 3 until **Forget the saved network** is touched in the list
 2. **`config.json`** on the SD card: `wifi_ssid` and `wifi_password`
 3. **Built in** with `menuconfig` or `sdkconfig.defaults.local` (below)
 
@@ -108,6 +115,20 @@ CONFIG_ENERGY_TZ="GMT0BST,M3.5.0/1,M10.5.0"
 
 `sdkconfig.defaults.local` is only read when `sdkconfig` is made, so delete `sdkconfig` (or run `idf.py reconfigure`) after changing it, then build and flash.
 
+## On the display
+
+![Settings](images/settings_list.png) ![A number](images/settings_number.png) ![Event source](images/settings_source.png)
+
+Info page, **Settings**. The list shows the settings with their values now: the alarm levels, the event source and its settings, the meter's GUID, the time zone, the SNTP server and the log interval. Touch one to change it:
+
+- Numbers and text are typed with the keyboard and saved with ✓. A value that is not valid is not saved, and the reason is shown (for example *Must be 0 to 1000*)
+- The event source is chosen in a list
+- Passwords are hidden; the eye button shows them
+
+The change is written to `config.json` on the SD card at once (the file is made if there is none; the other keys in it are kept). The alarm levels are used at once. The other settings are used after a restart: **Restart to use all changes** and a **Restart** button are shown. Without an SD card the settings can't be changed here.
+
+The encryption keys (`frame_key`, `frame_hmac_key`, `ws_key`) are not on the screen; set them in `config.json` on a computer. The Wi-Fi network is set with **Wi-Fi setup**.
+
 ## On the SD card
 
 Put a file named `config.json` in the root of the SD card. Only the keys in the file are changed; the others keep their built-in value. A complete example is [config.json.example](https://github.com/grodansparadis/vscp-demo-esp32-t-hmi-energy/blob/main/config.json.example):
@@ -127,7 +148,7 @@ Put a file named `config.json` in the root of the SD card. Only the keys in the 
 }
 ```
 
-The file is read at startup. If it is not valid JSON it is not used, and the monitor shows `/sdcard/config.json is not valid JSON, it is not used`.
+The file is read at startup. It is written by the **Settings** screen and **Wi-Fi setup** on the display, which rewrite the whole file with all its keys (in another layout: tabs, and the keys in another order). If it is not valid JSON it is not used, and the monitor shows `/sdcard/config.json is not valid JSON, it is not used`.
 
 ## Notes
 

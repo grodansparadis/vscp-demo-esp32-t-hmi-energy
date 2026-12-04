@@ -21,12 +21,14 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 #include <driver/gpio.h>
 #include <esp_app_desc.h>
 #include <esp_log.h>
+#include <esp_system.h>
 #include <nvs.h>
 
 #include "board.h"
@@ -633,6 +635,12 @@ wifi_setup_cb(lv_event_t *e)
   ui_show_wifi();
 }
 
+static void
+settings_cb(lv_event_t *e)
+{
+  ui_show_settings();
+}
+
 static lv_obj_t *s_info_about;
 
 static void
@@ -673,6 +681,10 @@ build_info(lv_obj_t *tab)
   bl  = label(btn, &lv_font_montserrat_14, 0xFFFFFF, "Calibrate touch");
   lv_obj_center(bl);
   lv_obj_add_event_cb(btn, calibrate_cb, LV_EVENT_CLICKED, NULL);
+  btn = lv_button_create(tab);
+  bl  = label(btn, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_SETTINGS " Settings: alarms, event source...");
+  lv_obj_center(bl);
+  lv_obj_add_event_cb(btn, settings_cb, LV_EVENT_CLICKED, NULL);
 
   s_info_about = label(tab, &lv_font_montserrat_12, COLOR_DIM, "");
 }
@@ -1639,4 +1651,268 @@ ui_show_wifi(void)
   s_wifi.timer = lv_timer_create(wifi_timer_cb, 200, NULL);
   // Keep the main screen, delete anything else (the logo at startup)
   lv_screen_load_anim(s_wifi.scr, LV_SCR_LOAD_ANIM_NONE, 0, 0, old != s_main);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Settings
+//
+// A list of the settings in config_items[] -> touch one to change it. A
+// change is written to config.json on the SD card at once. Alarms are used at once, the others after
+// a restart (the Restart button shows when one is needed).
+
+static struct {
+  lv_obj_t *scr;
+  lv_obj_t *status;
+  lv_obj_t *ta;
+  int item; // Being changed
+} s_set;
+
+static bool s_restart_needed; // A setting was changed that is only used after a restart
+
+static void set_page_list(void);
+
+static void
+set_close_cb(lv_event_t *e)
+{
+  ui_show_main();
+}
+
+static void
+set_restart_cb(lv_event_t *e)
+{
+  ESP_LOGI(TAG, "Restart to use the new settings");
+  esp_restart();
+}
+
+static void
+set_header(const char *title, lv_event_cb_t back_cb)
+{
+  lv_obj_clean(s_set.scr);
+  lv_obj_t *back = lv_button_create(s_set.scr);
+  lv_obj_set_size(back, 44, 30);
+  lv_obj_set_pos(back, 4, 4);
+  lv_obj_center(label(back, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_LEFT));
+  lv_obj_add_event_cb(back, back_cb, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *t = label(s_set.scr, &lv_font_montserrat_14, COLOR_TEXT, title);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(t, 190);
+  lv_obj_set_pos(t, 56, 4);
+  s_set.status = label(s_set.scr, &lv_font_montserrat_12, COLOR_DIM, "");
+  lv_label_set_long_mode(s_set.status, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(s_set.status, 260);
+  lv_obj_set_pos(s_set.status, 56, 22);
+}
+
+// The value as shown in the list
+static void
+set_value_text(const config_item_t *it, char *buf, size_t size)
+{
+  char v[136];
+  config_item_text(it, v, sizeof(v));
+  if (it->type == CFG_PASSWORD) {
+    strlcpy(buf, v[0] ? "********" : "(none)", size);
+  }
+  else if (!strncmp(it->key, "alarm_", 6) && strcmp(it->key, "alarm_hysteresis_pct") && atof(v) <= 0) {
+    strlcpy(buf, "off", size);
+  }
+  else if (!v[0]) {
+    strlcpy(buf, "(none)", size);
+  }
+  else {
+    snprintf(buf, size, "%s%s%s", v, it->unit[0] ? " " : "", it->unit);
+  }
+}
+
+static void
+set_back_cb(lv_event_t *e)
+{
+  set_page_list();
+}
+
+static void
+set_done(const char *text)
+{
+  const config_item_t *it = &config_items[s_set.item];
+  const char *why         = config_item_check(it, text);
+  if (why) {
+    lv_obj_set_style_text_color(s_set.status, lv_color_hex(0xFF6060), 0);
+    lv_label_set_text(s_set.status, why);
+    return;
+  }
+  char old[136];
+  config_item_text(it, old, sizeof(old));
+  bool changed = strcmp(old, text) != 0;
+  if (!config_save_item(it, text)) {
+    lv_obj_set_style_text_color(s_set.status, lv_color_hex(0xFF6060), 0);
+    lv_label_set_text(s_set.status, config_can_save() ? "Could not write config.json" : "No SD card: not saved");
+    return;
+  }
+  if (it->live) {
+    energy_use_alarm_settings();
+  }
+  else if (changed) {
+    s_restart_needed = true;
+  }
+  set_page_list();
+}
+
+static void
+set_text_cb(lv_event_t *e)
+{
+  lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_CANCEL) {
+    set_page_list();
+  }
+  else if (code == LV_EVENT_READY) {
+    set_done(lv_textarea_get_text(s_set.ta));
+  }
+}
+
+static void
+set_show_cb(lv_event_t *e)
+{
+  lv_obj_t *btn = lv_event_get_target_obj(e);
+  bool hidden   = lv_textarea_get_password_mode(s_set.ta);
+  lv_textarea_set_password_mode(s_set.ta, !hidden);
+  lv_label_set_text(lv_obj_get_child(btn, 0), hidden ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_EYE_OPEN);
+}
+
+static void
+set_choice_cb(lv_event_t *e)
+{
+  set_done(config_sources[(int) (intptr_t) lv_event_get_user_data(e)]);
+}
+
+static void
+set_page_edit(int item)
+{
+  const config_item_t *it = &config_items[item];
+  s_set.item              = item;
+  char title[64], value[136];
+  snprintf(title, sizeof(title), "%s%s%s%s", it->name, it->unit[0] ? " (" : "", it->unit, it->unit[0] ? ")" : "");
+  set_header(title, set_back_cb);
+  config_item_text(it, value, sizeof(value));
+
+  if (it->type == CFG_CHOICE) {
+    lv_label_set_text(s_set.status, "Used after a restart");
+    static const char *names[] = { "MQTT", "VSCP multicast", "VSCP UDP", "Websocket ws1", "Websocket ws2" };
+    lv_obj_t *list             = lv_list_create(s_set.scr);
+    lv_obj_set_size(list, 312, 196);
+    lv_obj_set_pos(list, 4, 40);
+    for (int i = 0; config_sources[i]; i++) {
+      lv_obj_t *b = lv_list_add_button(list, strcmp(value, config_sources[i]) ? NULL : LV_SYMBOL_OK, names[i]);
+      lv_obj_add_event_cb(b, set_choice_cb, LV_EVENT_CLICKED, (void *) (intptr_t) i);
+    }
+    return;
+  }
+
+  bool number = it->type == CFG_INT || it->type == CFG_FLOAT;
+  if (number) {
+    lv_label_set_text_fmt(s_set.status, "%g to %g%s", (double) it->min, (double) it->max,
+                          !strncmp(it->key, "alarm_", 6) && strcmp(it->key, "alarm_hysteresis_pct") ? ", 0 = off" : "");
+  }
+  else {
+    lv_label_set_text(s_set.status, it->live ? "Used at once" : "Used after a restart");
+  }
+
+  bool pw  = it->type == CFG_PASSWORD;
+  s_set.ta = lv_textarea_create(s_set.scr);
+  lv_textarea_set_one_line(s_set.ta, true);
+  lv_textarea_set_max_length(s_set.ta, number ? 12 : (it->type == CFG_GUID ? 60 : (uint32_t) it->max));
+  lv_obj_set_style_text_font(s_set.ta, &lv_font_montserrat_14, 0);
+  lv_obj_set_size(s_set.ta, pw ? 264 : 312, 34);
+  lv_obj_set_pos(s_set.ta, 4, 40);
+  lv_textarea_set_text(s_set.ta, value);
+  if (pw) {
+    lv_textarea_set_password_mode(s_set.ta, true);
+    lv_textarea_set_password_show_time(s_set.ta, 1000);
+    lv_obj_t *show = lv_button_create(s_set.scr);
+    lv_obj_set_size(show, 44, 34);
+    lv_obj_set_pos(show, 272, 40);
+    lv_obj_center(label(show, &lv_font_montserrat_14, 0xFFFFFF, LV_SYMBOL_EYE_OPEN));
+    lv_obj_add_event_cb(show, set_show_cb, LV_EVENT_CLICKED, NULL);
+  }
+
+  lv_obj_t *kb = lv_keyboard_create(s_set.scr);
+  lv_obj_set_size(kb, 320, 160);
+  lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+  if (number) {
+    lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_NUMBER);
+  }
+  lv_keyboard_set_textarea(kb, s_set.ta);
+  lv_obj_add_event_cb(kb, set_text_cb, LV_EVENT_READY, NULL);
+  lv_obj_add_event_cb(kb, set_text_cb, LV_EVENT_CANCEL, NULL);
+  lv_obj_add_event_cb(s_set.ta, set_text_cb, LV_EVENT_READY, NULL); // The Enter key
+}
+
+static void
+set_item_cb(lv_event_t *e)
+{
+  set_page_edit((int) (intptr_t) lv_event_get_user_data(e));
+}
+
+static void
+set_page_list(void)
+{
+  set_header("Settings", set_close_cb);
+  lv_label_set_text(s_set.status, s_restart_needed    ? "Restart to use all changes"
+                                  : config_can_save() ? "Saved in config.json on the SD card"
+                                                      : "No SD card: settings can't be changed");
+  if (s_restart_needed) {
+    lv_obj_set_width(s_set.status, 180);
+    lv_obj_set_style_text_color(s_set.status, lv_color_hex(0xFFC107), 0);
+    lv_obj_t *rb = lv_button_create(s_set.scr);
+    lv_obj_set_size(rb, 76, 30);
+    lv_obj_set_pos(rb, 240, 4);
+    lv_obj_set_style_bg_color(rb, lv_color_hex(0xC77700), 0);
+    lv_obj_center(label(rb, &lv_font_montserrat_12, 0xFFFFFF, "Restart"));
+    lv_obj_add_event_cb(rb, set_restart_cb, LV_EVENT_CLICKED, NULL);
+  }
+
+  lv_obj_t *list = lv_list_create(s_set.scr);
+  lv_obj_set_size(list, 312, 196);
+  lv_obj_set_pos(list, 4, 40);
+  lv_obj_set_style_pad_row(list, 0, 0);
+  for (int i = 0; i < config_item_count; i++) {
+    const config_item_t *it = &config_items[i];
+    if (it->group) {
+      lv_obj_t *h = lv_list_add_text(list, it->group);
+      lv_obj_set_style_text_font(h, &lv_font_montserrat_12, 0);
+    }
+    lv_obj_t *b = lv_list_add_button(list, NULL, NULL);
+    lv_obj_set_height(b, 30);
+    // The button is a flex row: the name takes the free space, the value is one line at the right
+    lv_obj_t *n = label(b, &lv_font_montserrat_12, COLOR_TEXT, it->name);
+    lv_obj_set_flex_grow(n, 1);
+    lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(n, lv_font_get_line_height(&lv_font_montserrat_12));
+    char v[64];
+    set_value_text(it, v, sizeof(v));
+    lv_obj_t *vl = label(b, &lv_font_montserrat_12, COLOR_SERIES, v);
+    lv_label_set_long_mode(vl, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_size(vl, 132, lv_font_get_line_height(&lv_font_montserrat_12));
+    lv_obj_add_event_cb(b, set_item_cb, LV_EVENT_CLICKED, (void *) (intptr_t) i);
+  }
+  lv_obj_t *h = lv_list_add_text(list, "Wi-Fi: Wi-Fi setup on the Info page. Encryption keys: edit config.json on a computer");
+  lv_obj_set_style_text_font(h, &lv_font_montserrat_10, 0);
+  lv_label_set_long_mode(h, LV_LABEL_LONG_WRAP);
+}
+
+static void
+set_deleted_cb(lv_event_t *e)
+{
+  memset(&s_set, 0, sizeof(s_set));
+}
+
+void
+ui_show_settings(void)
+{
+  memset(&s_set, 0, sizeof(s_set));
+  s_set.scr = lv_obj_create(NULL);
+  lv_obj_set_style_bg_color(s_set.scr, lv_color_hex(COLOR_BG), 0);
+  lv_obj_remove_flag(s_set.scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(s_set.scr, set_deleted_cb, LV_EVENT_DELETE, NULL);
+  set_page_list();
+  lv_screen_load_anim(s_set.scr, LV_SCR_LOAD_ANIM_NONE, 0, 0, false);
 }

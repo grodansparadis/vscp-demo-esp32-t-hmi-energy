@@ -68,12 +68,7 @@ app_main(void)
   // Settings (SD card config.json overrides menuconfig), logging, network
   bool sd = datalog_mount();
   config_load(sd);
-  energy_set_alarm_hysteresis(g_config.alarm_hysteresis / 100);
-  energy_set_alarm(CH_POWER_OUT, g_config.alarm_power);
-  for (int i = 0; i < 3; i++) {
-    energy_set_alarm(CH_POWER_OUT_L1 + i, g_config.alarm_phase_power);
-    energy_set_alarm(CH_CURRENT_L1 + i, g_config.alarm_phase_current);
-  }
+  energy_use_alarm_settings();
   datalog_start();
   net_start();
 

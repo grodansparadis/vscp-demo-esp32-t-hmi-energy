@@ -52,9 +52,40 @@ read_saved_wifi(void)
   return ok;
 }
 
+static bool write_file(cJSON *changes);
+
+static void
+erase_saved_wifi(void)
+{
+  nvs_handle_t nvs;
+  if (nvs_open(WIFI_NVS, NVS_READWRITE, &nvs) == ESP_OK) {
+    nvs_erase_all(nvs);
+    nvs_commit(nvs);
+    nvs_close(nvs);
+  }
+}
+
 void
 config_save_wifi(const char *ssid, const char *password)
 {
+  // With an SD card the network goes in config.json, with the other settings
+  cJSON *wifi = cJSON_CreateObject();
+  cJSON_AddStringToObject(wifi, "wifi_ssid", ssid);
+  cJSON_AddStringToObject(wifi, "wifi_password", password);
+  bool on_sd = write_file(wifi);
+  cJSON_Delete(wifi);
+  if (on_sd) {
+    erase_saved_wifi(); // An older network saved in NVS would override it
+    g_config.wifi_saved = false;
+    strlcpy(g_config.wifi_ssid, ssid, sizeof(g_config.wifi_ssid));
+    strlcpy(g_config.wifi_password, password, sizeof(g_config.wifi_password));
+    strlcpy(s_base_ssid, ssid, sizeof(s_base_ssid));
+    strlcpy(s_base_password, password, sizeof(s_base_password));
+    ESP_LOGI(TAG, "Wi-Fi '%s' saved in %s", ssid, CONFIG_FILE);
+    return;
+  }
+
+  // No SD card: in NVS
   nvs_handle_t nvs;
   if (nvs_open(WIFI_NVS, NVS_READWRITE, &nvs) != ESP_OK) {
     ESP_LOGE(TAG, "Wi-Fi network could not be saved");
@@ -71,12 +102,7 @@ config_save_wifi(const char *ssid, const char *password)
 void
 config_forget_wifi(void)
 {
-  nvs_handle_t nvs;
-  if (nvs_open(WIFI_NVS, NVS_READWRITE, &nvs) == ESP_OK) {
-    nvs_erase_all(nvs);
-    nvs_commit(nvs);
-    nvs_close(nvs);
-  }
+  erase_saved_wifi();
   strlcpy(g_config.wifi_ssid, s_base_ssid, sizeof(g_config.wifi_ssid));
   strlcpy(g_config.wifi_password, s_base_password, sizeof(g_config.wifi_password));
   g_config.wifi_saved = false;
@@ -139,7 +165,7 @@ config_parse_guid(const char *str, uint8_t *guid)
 }
 
 static void
-copy_str(cJSON *root, const char *key, char *dst, size_t size)
+copy_str(const cJSON *root, const char *key, char *dst, size_t size)
 {
   const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
   if (cJSON_IsString(item) && item->valuestring) {
@@ -147,24 +173,10 @@ copy_str(cJSON *root, const char *key, char *dst, size_t size)
   }
 }
 
-static bool
-read_file(void)
+// Use the settings in a JSON object (config.json, or the settings saved on the screen)
+static void
+apply_json(const cJSON *root)
 {
-  FILE *f = fopen(CONFIG_FILE, "r");
-  if (!f) {
-    return false;
-  }
-  char *buf = calloc(1, 4096);
-  size_t len = buf ? fread(buf, 1, 4095, f) : 0;
-  fclose(f);
-
-  cJSON *root = cJSON_ParseWithLength(buf, len);
-  free(buf);
-  if (!root) {
-    ESP_LOGE(TAG, "%s is not valid JSON, it is not used", CONFIG_FILE);
-    return false;
-  }
-
   copy_str(root, "wifi_ssid", g_config.wifi_ssid, sizeof(g_config.wifi_ssid));
   copy_str(root, "wifi_password", g_config.wifi_password, sizeof(g_config.wifi_password));
   copy_str(root, "mqtt_uri", g_config.mqtt_uri, sizeof(g_config.mqtt_uri));
@@ -189,7 +201,7 @@ read_file(void)
       memcpy(g_config.guid, tmp, sizeof(tmp));
     }
     else {
-      ESP_LOGE(TAG, "guid in %s needs %d bytes", CONFIG_FILE, ENERGY_GUID_MATCH_LEN);
+      ESP_LOGE(TAG, "guid needs %d bytes, it is not used", ENERGY_GUID_MATCH_LEN);
     }
   }
 
@@ -225,9 +237,243 @@ read_file(void)
   if (g_config.alarm_hysteresis > 50) {
     g_config.alarm_hysteresis = 50;
   }
+}
 
+static bool
+read_file(void)
+{
+  FILE *f = fopen(CONFIG_FILE, "r");
+  if (!f) {
+    return false;
+  }
+  char *buf = calloc(1, 4096);
+  size_t len = buf ? fread(buf, 1, 4095, f) : 0;
+  fclose(f);
+
+  cJSON *root = cJSON_ParseWithLength(buf, len);
+  free(buf);
+  if (!root) {
+    ESP_LOGE(TAG, "%s is not valid JSON, it is not used", CONFIG_FILE);
+    return false;
+  }
+  apply_json(root);
   cJSON_Delete(root);
   return true;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// Settings changed on the screen are written to config.json on the SD card,
+// so all settings are in one file that can also be edited on a computer.
+
+static bool s_sd_mounted;
+
+// clang-format off
+const config_item_t config_items[] = {
+  { "Alarms",       "alarm_power_w",         "Total power",          "W", CFG_FLOAT,    0, 100000, true  },
+  { NULL,           "alarm_phase_power_w",   "Phase power L1-L3",   "W", CFG_FLOAT,    0, 100000, true  },
+  { NULL,           "alarm_phase_current_a", "Phase current L1-L3", "A", CFG_FLOAT,   0, 1000,   true  },
+  { NULL,           "alarm_hysteresis_pct",  "Hysteresis",           "%", CFG_FLOAT,    0, 50,     true  },
+  { "Event source", "source",                "Source",               "",  CFG_CHOICE,   0, 0,      false },
+  { NULL,           "mqtt_uri",              "MQTT broker",          "",  CFG_STRING,   0, 127,    false },
+  { NULL,           "mqtt_user",             "MQTT user",            "",  CFG_STRING,   0, 63,     false },
+  { NULL,           "mqtt_password",         "MQTT password",        "",  CFG_PASSWORD, 0, 63,     false },
+  { NULL,           "mqtt_topic",            "MQTT topic",           "",  CFG_STRING,   1, 127,    false },
+  { NULL,           "multicast_group",       "Multicast group",      "",  CFG_STRING,   7, 39,     false },
+  { NULL,           "multicast_port",        "Multicast port",       "",  CFG_INT,      1, 65535,  false },
+  { NULL,           "udp_port",              "UDP port",             "",  CFG_INT,      1, 65535,  false },
+  { NULL,           "ws_uri",                "Websocket server",     "",  CFG_STRING,   0, 127,    false },
+  { NULL,           "ws_user",               "Websocket user",       "",  CFG_STRING,   0, 63,     false },
+  { NULL,           "ws_password",           "Websocket password",   "",  CFG_PASSWORD, 0, 63,     false },
+  { "Meter",        "guid",                  "Meter GUID",           "",  CFG_GUID,     0, 0,      false },
+  { "Time and log", "timezone",              "Time zone",            "",  CFG_STRING,   1, 63,     false },
+  { NULL,           "sntp_server",           "SNTP server",          "",  CFG_STRING,   1, 63,     false },
+  { NULL,           "log_interval",          "Log interval",         "s", CFG_INT,      10, 3600,  false },
+};
+// clang-format on
+const int config_item_count = sizeof(config_items) / sizeof(config_items[0]);
+
+const char *const config_sources[] = { "mqtt", "multicast", "udp", "ws1", "ws2", NULL };
+
+void
+config_item_text(const config_item_t *item, char *buf, size_t size)
+{
+  buf[0] = 0;
+  if (!strcmp(item->key, "guid")) {
+    int pos = 0;
+    for (int i = 0; i < ENERGY_GUID_MATCH_LEN && pos < (int) size; i++) {
+      pos += snprintf(buf + pos, size - pos, i ? ":%02X" : "%02X", g_config.guid[i]);
+    }
+  }
+  else {
+    static const struct {
+      const char *key;
+      const char *str;
+      const float *f;
+      const int *i;
+    } map[] = {
+      { "alarm_power_w", NULL, &g_config.alarm_power, NULL },
+      { "alarm_phase_power_w", NULL, &g_config.alarm_phase_power, NULL },
+      { "alarm_phase_current_a", NULL, &g_config.alarm_phase_current, NULL },
+      { "alarm_hysteresis_pct", NULL, &g_config.alarm_hysteresis, NULL },
+      { "source", g_config.source, NULL, NULL },
+      { "mqtt_uri", g_config.mqtt_uri, NULL, NULL },
+      { "mqtt_user", g_config.mqtt_user, NULL, NULL },
+      { "mqtt_password", g_config.mqtt_password, NULL, NULL },
+      { "mqtt_topic", g_config.mqtt_topic, NULL, NULL },
+      { "multicast_group", g_config.multicast_group, NULL, NULL },
+      { "multicast_port", NULL, NULL, &g_config.multicast_port },
+      { "udp_port", NULL, NULL, &g_config.udp_port },
+      { "ws_uri", g_config.ws_uri, NULL, NULL },
+      { "ws_user", g_config.ws_user, NULL, NULL },
+      { "ws_password", g_config.ws_password, NULL, NULL },
+      { "timezone", g_config.tz, NULL, NULL },
+      { "sntp_server", g_config.sntp_server, NULL, NULL },
+      { "log_interval", NULL, NULL, &g_config.log_interval },
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+      if (strcmp(map[i].key, item->key)) {
+        continue;
+      }
+      if (map[i].str) {
+        strlcpy(buf, map[i].str, size);
+      }
+      else if (map[i].f) {
+        snprintf(buf, size, "%g", (double) *map[i].f);
+      }
+      else {
+        snprintf(buf, size, "%d", *map[i].i);
+      }
+    }
+  }
+}
+
+const char *
+config_item_check(const config_item_t *item, const char *text)
+{
+  static char why[64];
+  switch (item->type) {
+    case CFG_INT:
+    case CFG_FLOAT: {
+      char *end;
+      double v = strtod(text, &end);
+      while (*end == ' ') {
+        end++;
+      }
+      if (end == text || *end || (item->type == CFG_INT && v != (int) v)) {
+        return item->type == CFG_INT ? "Must be a whole number" : "Must be a number";
+      }
+      if (v < item->min || v > item->max) {
+        snprintf(why, sizeof(why), "Must be %g to %g", item->min, item->max);
+        return why;
+      }
+      return NULL;
+    }
+    case CFG_GUID: {
+      uint8_t tmp[16];
+      return config_parse_guid(text, tmp) >= ENERGY_GUID_MATCH_LEN ? NULL : "Needs 14 bytes, 25:00:...:0D";
+    }
+    case CFG_CHOICE:
+      for (int i = 0; config_sources[i]; i++) {
+        if (!strcmp(text, config_sources[i])) {
+          return NULL;
+        }
+      }
+      return "Not a source";
+    default:
+      if ((int) strlen(text) < item->min) {
+        return "Must not be empty";
+      }
+      if ((int) strlen(text) > item->max) {
+        snprintf(why, sizeof(why), "At most %d characters", (int) item->max);
+        return why;
+      }
+      return NULL;
+  }
+}
+
+// Set keys in config.json and write it. The other keys in it are kept.
+static bool
+write_file(cJSON *changes)
+{
+  if (!s_sd_mounted) {
+    return false;
+  }
+  cJSON *root = NULL;
+  FILE *f     = fopen(CONFIG_FILE, "r");
+  if (f) {
+    char *buf  = calloc(1, 4096);
+    size_t len = buf ? fread(buf, 1, 4095, f) : 0;
+    fclose(f);
+    root = cJSON_ParseWithLength(buf, len);
+    free(buf);
+    if (!root) {
+      ESP_LOGE(TAG, "%s is not valid JSON, it is not changed", CONFIG_FILE);
+      return false;
+    }
+  }
+  else {
+    root = cJSON_CreateObject();
+  }
+  cJSON *item;
+  cJSON_ArrayForEach(item, changes)
+  {
+    cJSON_DeleteItemFromObjectCaseSensitive(root, item->string);
+    cJSON_AddItemToObject(root, item->string, cJSON_Duplicate(item, true));
+  }
+  char *json = cJSON_Print(root);
+  cJSON_Delete(root);
+  bool ok = false;
+  if (json) {
+    // Write a new file and then replace the old one, so a reset while writing
+    // does not leave half a file
+    static const char *tmp = "/sdcard/config.new";
+    f                       = fopen(tmp, "w");
+    if (f) {
+      ok = fputs(json, f) >= 0 && fputs("\n", f) >= 0;
+      ok = (fclose(f) == 0) && ok;
+    }
+    if (ok) {
+      remove(CONFIG_FILE);
+      ok = rename(tmp, CONFIG_FILE) == 0;
+    }
+    cJSON_free(json);
+  }
+  if (ok) {
+    g_config.from_sd = true;
+  }
+  else {
+    ESP_LOGE(TAG, "%s could not be written", CONFIG_FILE);
+  }
+  return ok;
+}
+
+bool
+config_can_save(void)
+{
+  return s_sd_mounted;
+}
+
+bool
+config_save_item(const config_item_t *item, const char *text)
+{
+  if (config_item_check(item, text)) {
+    return false;
+  }
+  cJSON *one = cJSON_CreateObject();
+  if (item->type == CFG_INT || item->type == CFG_FLOAT) {
+    cJSON_AddNumberToObject(one, item->key, strtod(text, NULL));
+  }
+  else {
+    cJSON_AddStringToObject(one, item->key, text);
+  }
+  bool ok = write_file(one);
+  if (ok) {
+    apply_json(one);
+  }
+  cJSON_Delete(one);
+  // Never log the value: it may be a password
+  ESP_LOGI(TAG, "%s %s", item->key, ok ? "set on the screen, saved in " CONFIG_FILE : "could not be saved");
+  return ok;
 }
 
 // Keys: a key that is not valid is not used (and said so in the log, never the key itself)
@@ -260,6 +506,7 @@ void
 config_load(bool sd_mounted)
 {
   memset(&g_config, 0, sizeof(g_config));
+  s_sd_mounted = sd_mounted;
   strlcpy(g_config.wifi_ssid, CONFIG_ENERGY_WIFI_SSID, sizeof(g_config.wifi_ssid));
   strlcpy(g_config.wifi_password, CONFIG_ENERGY_WIFI_PASSWORD, sizeof(g_config.wifi_password));
   strlcpy(g_config.mqtt_uri, CONFIG_ENERGY_MQTT_URI, sizeof(g_config.mqtt_uri));

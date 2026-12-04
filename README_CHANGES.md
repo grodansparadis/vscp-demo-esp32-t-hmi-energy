@@ -7,6 +7,11 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-04
+
+- A Settings screen (Info page): alarm levels, event source and its settings, meter GUID, time zone, SNTP server and log interval, checked and written to `config.json` on the SD card, so all settings are in one file. Alarm levels are used at once, the others after a restart (a Restart button is shown)
+- A Wi-Fi network chosen on the screen is written to `config.json` when there is an SD card (in NVS only without one)
+
 ## 1.1.0 - 2026-12-04
 
 - The VSCP events can come from VSCP multicast, VSCP UDP or a VSCP websocket server (ws1 or ws2) instead of MQTT (`source` setting). Multicast and UDP frames can be plain, AES-128/192/256 encrypted, or encrypted with HMAC-SHA256, as from vscpl2drv-multicast and vscpl2drv-udp; with a key set only encrypted frames are used. The websocket login is encrypted with the server key (vscpkey)

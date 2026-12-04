@@ -147,6 +147,11 @@ void energy_set_alarm(int ch, float level);
 float energy_alarm_level(int ch);
 
 /**
+ * @brief Use the alarm levels and hysteresis in g_config (total power, phase power, phase current)
+ */
+void energy_use_alarm_settings(void);
+
+/**
  * @brief Hysteresis of the alarms: an alarm starts when the value goes over the level, and ends
  *        when it falls below level * (1 - fraction)
  * @param fraction 0 to < 1, for example 0.05 for 5 %

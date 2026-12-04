@@ -195,6 +195,17 @@ static bool s_in_alarm[ENERGY_CHANNELS]; // Alarm state (used from the LVGL task
 static float s_hysteresis = 0.05f;       // Part of the level the value must fall below it to end an alarm
 
 void
+energy_use_alarm_settings(void)
+{
+  energy_set_alarm_hysteresis(g_config.alarm_hysteresis / 100);
+  energy_set_alarm(CH_POWER_OUT, g_config.alarm_power);
+  for (int i = 0; i < 3; i++) {
+    energy_set_alarm(CH_POWER_OUT_L1 + i, g_config.alarm_phase_power);
+    energy_set_alarm(CH_CURRENT_L1 + i, g_config.alarm_phase_current);
+  }
+}
+
+void
 energy_set_alarm_hysteresis(float fraction)
 {
   if (isfinite(fraction) && fraction >= 0 && fraction < 1) {

@@ -17,7 +17,7 @@ The firmware is written in C for [ESP-IDF](https://docs.espressif.com/projects/e
 | `board.h` | Pins of the T-HMI |
 | `display.c` | Power pins, backlight (LEDC PWM), Intel 8080 bus, ST7789 panel, LVGL port |
 | `touch.c` | XPT2046 touch controller, calibration, LVGL input device |
-| `config.c` | Settings from menuconfig and `config.json` |
+| `config.c` | Settings from menuconfig and `config.json`; the list of settings on the Settings screen (`config_items[]`), and writing `config.json` |
 | `energy.c` | The readings: names, units, gauge ranges and colours, the latest values, the 1 hour history, and what is used from an event (`energy_handle_event()`, `energy_handle_json()`) |
 | `datalog.c` | SD card, the CSV log, reading the history, energy used today |
 | `net.c` | Wi-Fi and SNTP; starts the event source |
@@ -30,7 +30,7 @@ The firmware is written in C for [ESP-IDF](https://docs.espressif.com/projects/e
 
 1. NVS (saved settings) and the reading store are started
 2. The display is started and the logo shown; then the backlight is turned on
-3. The SD card is mounted and the settings read (`config.json` overrides the built-in settings, and a Wi-Fi network chosen on the screen, saved in NVS, overrides both)
+3. The SD card is mounted and the settings read (`config.json` overrides the built-in settings; a Wi-Fi network chosen on the screen without an SD card is saved in NVS and overrides both)
 4. The logging task is started, and Wi-Fi. When the board has an IP address, SNTP and the event source are started
 5. When the logo has been shown for five seconds the main screen is shown (or the touch calibration, if BOOT is held or a magnet is at the reed switch, or Wi-Fi setup, if no Wi-Fi network is set)
 
@@ -78,6 +78,8 @@ Three touched points give six equations for the six factors, which handles any r
 ## Adapting the demo
 
 **Another meter or driver.** The table `energy_channels[]` in `energy.c` has the name, unit, scale (event unit to shown unit), decimals, gauge range, ticks and colour zones of each reading. Change it to fit your readings, and set the [GUID](settings.md).
+
+**A setting on the Settings screen.** Add it to `config_items[]` in `config.c` (key as in `config.json`, name, unit, type, range, and whether it is used at once) and to `config_item_text()`. The screen lists it, checks the value, and writes it to `config.json`.
 
 **Alarms for other readings.** Call `energy_set_alarm(ch, level)` for any reading (level in the unit of its events); the screens and the info page highlight it without other changes.
 

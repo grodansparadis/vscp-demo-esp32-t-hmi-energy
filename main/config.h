@@ -2,8 +2,9 @@
   config.h - Settings of the energy display
 
   The defaults come from menuconfig (VSCP Energy Display). A config.json
-  file in the root of the SD card overrides them. A Wi-Fi network chosen
-  on the screen is saved in NVS and overrides both.
+  file in the root of the SD card overrides them. Settings changed on the
+  screen are written to config.json. A Wi-Fi network chosen on the screen
+  is too; without an SD card it is saved in NVS and overrides both.
 
   This file is part of the VSCP (https://www.vscp.org)
 
@@ -61,13 +62,14 @@ extern app_config_t g_config;
 void config_load(bool sd_mounted);
 
 /**
- * @brief Save the Wi-Fi network chosen on the screen in NVS
+ * @brief Save the Wi-Fi network chosen on the screen: in config.json on the
+ *        SD card, or in NVS if there is no SD card
  */
 void config_save_wifi(const char *ssid, const char *password);
 
 /**
- * @brief Forget the saved Wi-Fi network. g_config gets the network from
- *        config.json or menuconfig again.
+ * @brief Forget the Wi-Fi network saved in NVS. g_config gets the network
+ *        from config.json or menuconfig again.
  */
 void config_forget_wifi(void);
 
@@ -84,3 +86,43 @@ int config_parse_hex(const char *str, uint8_t *out, int max);
  * @return Number of bytes read
  */
 int config_parse_guid(const char *str, uint8_t *guid);
+
+// A setting that can be changed on the screen
+typedef enum { CFG_STRING, CFG_PASSWORD, CFG_INT, CFG_FLOAT, CFG_CHOICE, CFG_GUID } config_type_t;
+
+typedef struct {
+  const char *group; // Heading before this setting, or NULL
+  const char *key;   // As in config.json
+  const char *name;
+  const char *unit;
+  config_type_t type;
+  float min; // Numbers: range. Text: min and max length
+  float max;
+  bool live; // Used at once; the others need a restart
+} config_item_t;
+
+extern const config_item_t config_items[];
+extern const int config_item_count;
+extern const char *const config_sources[]; // Values of "source", NULL ended
+
+/**
+ * @brief The value of a setting now, as text
+ */
+void config_item_text(const config_item_t *item, char *buf, size_t size);
+
+/**
+ * @brief Check a value for a setting
+ * @return NULL if it is valid, else why not
+ */
+const char *config_item_check(const config_item_t *item, const char *text);
+
+/**
+ * @brief True if settings can be saved (the SD card is there)
+ */
+bool config_can_save(void);
+
+/**
+ * @brief Use a value for a setting and save it in config.json on the SD card
+ * @return false if the value is not valid or could not be saved (no SD card?)
+ */
+bool config_save_item(const config_item_t *item, const char *text);
