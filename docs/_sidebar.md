@@ -9,3 +9,5 @@
 * [How the firmware works](./firmware.md)
 * [Troubleshooting](./troubleshooting.md)
 * [VSCP documentation](https://docs.vscp.org)
+* [Whole manual (print)](print.md)
+* [Manual as PDF](https://github.com/grodansparadis/vscp-demo-esp32-t-hmi-energy/releases/download/docs-latest/vscp-demo-esp32-t-hmi-energy.pdf)

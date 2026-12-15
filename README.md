@@ -149,3 +149,10 @@ A default calibration (from the LilyGO examples) is used until the screen has be
 ## License
 
 MIT, see [LICENSE](LICENSE). Copyright (C) 2026 Åke Hedman, the VSCP project.
+
+## Manual as PDF
+
+The whole manual is available as a PDF:
+[vscp-demo-esp32-t-hmi-energy.pdf](https://github.com/grodansparadis/vscp-demo-esp32-t-hmi-energy/releases/download/docs-latest/vscp-demo-esp32-t-hmi-energy.pdf) (latest, made from the docs on main).
+Every release includes the PDF manual of its own version, made by the
+**PDF manual** workflow; see [docs/tools/README.md](docs/tools/README.md).
